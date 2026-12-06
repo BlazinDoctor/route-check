@@ -28,7 +28,8 @@
       "id": "1665", "hub": "minot",
       "trips": {
         "mon": ["minot", "stanley", "new-town", "parshall", "garrison", "minot"],
-        "thu": ["minot", "stanley", "new-town", "parshall", "garrison", "minot"]
+        "thu": ["minot", "stanley", "new-town", "parshall", "garrison", "minot"],
+        "tue": ["minot"], "fri": ["minot"]
       },
       "maybe": "The regular driver doesn't always run it in this order"
     },
