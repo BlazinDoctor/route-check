@@ -12,10 +12,20 @@ const memo = new Map();
 
 // ---------- fetching ----------
 
+// NWS sometimes answers 500/503 the first time a grid is asked for, so a
+// failed request is tried twice more, waiting 1.5 s and then 4 s.
 async function getJSON(url) {
-  const r = await fetch(url, { headers: { Accept: "application/geo+json" } });
-  if (!r.ok) throw new Error(`weather service answered ${r.status}`);
-  return r.json();
+  let last;
+  for (const wait of [0, 1500, 4000]) {
+    if (wait) await new Promise((r) => setTimeout(r, wait));
+    try {
+      const r = await fetch(url, { headers: { Accept: "application/geo+json" } });
+      if (r.ok) return r.json();
+      last = new Error(`weather service answered ${r.status}`);
+      if (r.status < 500 && r.status !== 429) break;     // not a passing hiccup
+    } catch (e) { last = e; }
+  }
+  throw last;
 }
 
 function cacheGet(key) {
