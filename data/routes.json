@@ -13,6 +13,7 @@
       "trips": {
         "mon": ["williston", "culbertson", "williston"],
         "tue": ["williston", "watford-city", "williston"],
+        "thu": ["williston"],
         "fri": ["williston", "watford-city", "williston"]
       }
     },
