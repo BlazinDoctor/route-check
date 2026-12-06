@@ -9,6 +9,9 @@ const LEVEL = {
   dontgo:  { label: "Don't go", sym: "⛔" },
   none:    { label: "No report", sym: "–" },
 };
+const WORK_DAYS = ["mon", "tue", "thu", "fri"];
+// Ordering site for a route, e.g. route 3165 -> routeEnvId=523165
+const ORDER_URL = "https://bbu-ion.com/dashboard?routeEnvId=52{route}";
 const DIRS = { N: "northbound", S: "southbound", E: "eastbound", W: "westbound" };
 const ND_ROADS = '<a href="https://travel.dot.nd.gov/">ND Roads</a>';
 
@@ -88,9 +91,18 @@ function renderPickers() {
 let day = null;
 function renderDays() {
   const route = routes.find((r) => r.id === $("route").value);
-  const days = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"].filter((d) => route.trips[d]);
+  // Ty's work days always show; any other day (e.g. a Saturday) only if a route has a trip saved for it
+  const days = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"].filter((d) => WORK_DAYS.includes(d) || route.trips[d]);
   const today = DAYS[new Date().getDay()];
-  if (!days.includes(day)) day = days.includes(today) ? today : days[0];
+  if (!days.includes(day)) {
+    // today if it's a work day, otherwise the next one (Sunday -> Monday, Wednesday -> Thursday)
+    const order = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+    const start = order.indexOf(today);
+    day = [...order.slice(start), ...order.slice(0, start)].find((d) => days.includes(d));
+  }
+  const link = $("order-link");
+  link.href = ORDER_URL.replace("{route}", route.id);
+  link.textContent = `Open ordering for route ${route.id} ↗`;
   $("days").innerHTML = days.map((d) =>
     `<button class="chip${d === day ? " on" : ""}" data-day="${d}" aria-pressed="${d === day}">` +
     `${DAY_NAMES[d]}${d === today ? " ·today" : ""}</button>`).join("");
@@ -134,8 +146,12 @@ function legSummary(rep) {
 
 function render() {
   const route = routes.find((r) => r.id === $("route").value);
-  const trip = route.trips[day];
+  const saved = route.trips[day];
+  const trip = saved || [route.hub];
   const out = [];
+  if (!saved) {
+    out.push(`<p class="quiet note">Nothing saved for ${DAY_NAMES[day]} on route ${route.id}, so this shows ${esc(towns[route.hub].name)} in town.</p>`);
+  }
   let tripLevel = null, totalMi = 0;
 
   if (trip.length === 1) {

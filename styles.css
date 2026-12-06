@@ -65,3 +65,7 @@ ul.segs li { display: flex; gap: .6rem; align-items: flex-start; padding: .4rem 
 ul.segs .badge { min-width: 5.6rem; }
 
 @media (prefers-reduced-motion: reduce) { .chev { transition: none; } }
+
+.order-link { display: inline-block; margin-top: .85rem; font-size: .92rem; text-decoration: none; }
+.order-link:hover { text-decoration: underline; }
+.note { margin: 0 0 .75rem; }
