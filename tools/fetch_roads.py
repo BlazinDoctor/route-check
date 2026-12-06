@@ -277,7 +277,7 @@ def main():
     ap.add_argument("--out", default="data/roads-now.json")
     ap.add_argument("--previous")
     ap.add_argument("--source-dir")
-    ap.add_argument("--legs", default="data/legs.json")
+    ap.add_argument("--legs", help="only keep reports near these legs (off: keep the whole state, so stops added on the phone have reports too)")
     ap.add_argument("--schedule", action="store_true")
     ap.add_argument("--now", help="pretend UTC time, for testing (ISO)")
     args = ap.parse_args()
@@ -313,7 +313,7 @@ def main():
         else:
             raw[name] = download(name)
 
-    data = build(raw, load_route_points(args.legs), now)
+    data = build(raw, load_route_points(args.legs) if args.legs else None, now)
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     with open(args.out, "w", encoding="utf-8") as f:
         json.dump(data, f, separators=(",", ":"))

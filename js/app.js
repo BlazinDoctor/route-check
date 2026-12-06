@@ -1,4 +1,5 @@
 import { reportsForLeg, reportsNearTown, roadBase, LEVELS, worse } from "./roads.js";
+import { buildLeg, savedBuiltLegs } from "./legbuild.js";
 
 const DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 const DAY_NAMES = { mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri", sat: "Sat", sun: "Sun" };
@@ -11,7 +12,7 @@ const LEVEL = {
 };
 const WORK_DAYS = ["mon", "tue", "thu", "fri"];
 // Ordering site for a route, e.g. route 3165 -> routeEnvId=523165
-const ORDER_URL = "https://bbu-ion.com/dashboard?routeEnvId=52{route}";
+const ORDER_URL = "https://bbu-ion.com/route-report?routeEnvId=52{route}";
 const DIRS = { N: "northbound", S: "southbound", E: "eastbound", W: "westbound" };
 const ND_ROADS = '<a href="https://travel.dot.nd.gov/">ND Roads</a>';
 
@@ -84,7 +85,7 @@ function renderPickers() {
     "</optgroup>").join("");
   const saved = store("route");
   sel.value = routes.some((r) => r.id === saved) ? saved : routes[0].id;
-  sel.onchange = () => { store("route", sel.value); renderDays(); render(); };
+  sel.onchange = () => { editing = null; store("route", sel.value); renderDays(); render(); };
   renderDays();
 }
 
@@ -106,7 +107,7 @@ function renderDays() {
   $("days").innerHTML = days.map((d) =>
     `<button class="chip${d === day ? " on" : ""}" data-day="${d}" aria-pressed="${d === day}">` +
     `${DAY_NAMES[d]}${d === today ? " ·today" : ""}</button>`).join("");
-  for (const b of $("days").querySelectorAll("button")) b.onclick = () => { day = b.dataset.day; renderDays(); render(); };
+  for (const b of $("days").querySelectorAll("button")) b.onclick = () => { editing = null; day = b.dataset.day; renderDays(); render(); };
 }
 
 function segmentList(rep) {
@@ -144,13 +145,67 @@ function legSummary(rep) {
   return t;
 }
 
+// ---------- trip edits made on the phone ----------
+// "edits":  { "3164|tue": ["rugby", "belcourt"] }            every Tuesday from now on
+// "once":   { "3164|tue": { date: "2026-12-08", stops: [...] } } only that one day
+// Stops are the towns between leaving the hub and coming back to it.
+
+function loadObj(key) { try { return JSON.parse(store(key) || "{}"); } catch { return {}; } }
+function saveObj(key, obj) { store(key, JSON.stringify(obj)); }
+
+function dateKey(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
+
+// The next date (today included) that falls on `dayKey`.
+function nextDate(dayKey) {
+  const d = new Date();
+  while (DAYS[d.getDay()] !== dayKey) d.setDate(d.getDate() + 1);
+  return d;
+}
+
+function originalStops(route, d) {
+  const t = route.trips[d];
+  return t ? t.slice(1, -1) : [];
+}
+
+// Which stops apply for this route and day, and where they came from.
+function currentStops(route, d) {
+  const k = `${route.id}|${d}`;
+  const once = loadObj("once")[k];
+  if (once && once.date === dateKey(nextDate(d))) return { stops: once.stops, from: "once", date: once.date };
+  const edit = loadObj("edits")[k];
+  if (edit) return { stops: edit, from: "edit" };
+  return { stops: originalStops(route, d), from: route.trips[d] ? "routes" : "none" };
+}
+
+// ---------- legs the phone has to build itself ----------
+
+const building = new Map();   // leg key -> "working" | error message
+function ensureLeg(a, b) {
+  const k = `${a}|${b}`;
+  if (findLeg(a, b) || building.has(k)) return;
+  building.set(k, "working");
+  buildLeg(towns[a], towns[b])
+    .then((leg) => { legs.set(leg.id, leg); building.delete(k); })
+    .catch((e) => building.set(k, `Couldn't find the road (${e.message}). Check your connection and tap Retry.`))
+    .finally(() => { if (!editing) render(); });
+}
+
+// ---------- the trip screen ----------
+
+let editing = null;   // { stops: [...] } while the edit screen is open
+
 function render() {
+  if (editing) return renderEditor();
   const route = routes.find((r) => r.id === $("route").value);
-  const saved = route.trips[day];
-  const trip = saved || [route.hub];
+  const cur = currentStops(route, day);
+  const trip = cur.stops.length ? [route.hub, ...cur.stops, route.hub] : [route.hub];
   const out = [];
-  if (!saved) {
+  if (cur.from === "none") {
     out.push(`<p class="quiet note">Nothing saved for ${DAY_NAMES[day]} on route ${route.id}, so this shows ${esc(towns[route.hub].name)} in town.</p>`);
+  } else if (cur.from === "once") {
+    out.push(`<p class="quiet note">Changed for ${DAY_NAMES[day]} ${cur.date.slice(5).replace("-", "/")} only. <button class="linkish" id="undo">Undo</button></p>`);
+  } else if (cur.from === "edit") {
+    out.push(`<p class="quiet note">Changed on this phone for every ${DAY_NAMES[day]}. <button class="linkish" id="undo">Undo</button></p>`);
   }
   let tripLevel = null, totalMi = 0;
 
@@ -165,8 +220,13 @@ function render() {
       const found = findLeg(a, b);
       const title = `${esc(towns[a].name)} → ${esc(towns[b].name)}`;
       if (!found) {
+        ensureLeg(a, b);
+        const state = building.get(`${a}|${b}`);
+        const msg = state === "working" || !state
+          ? "Finding the road between these towns… (one time only)"
+          : `${esc(state)} <button class="linkish" data-retry="${a}|${b}">Retry</button>`;
         out.push(`<div class="leg"><div class="leg-head">${badge(null)}<div><b>${title}</b><br>
-          <span class="quiet">No route saved for this leg.</span></div></div></div>`);
+          <span class="quiet">${msg}</span></div></div></div>`);
         continue;
       }
       const { leg, reverse } = found;
@@ -183,13 +243,101 @@ function render() {
     <div class="trip-head">
       ${badge(tripLevel)}
       <div><b>${trip.length > 1 ? trip.map((t) => esc(towns[t].name)).join(" → ") : `In town: ${esc(towns[trip[0]].name)}`}</b><br>
-      <span class="quiet">${trip.length > 1 ? `${Math.round(totalMi)} mi of driving · about ${driveTime(totalMi)}` : "No highway legs today"}</span></div>
+      <span class="quiet">${trip.length > 1 ? `${Math.round(totalMi)} mi of driving · about ${driveTime(totalMi)}` : "No highway legs today"}</span><br>
+      <button class="btn small" id="edit">✎ Edit stops</button></div>
     </div>` + out.join("");
 
   for (const head of $("trip").querySelectorAll(".leg-head[data-open]")) {
     head.onclick = () => head.parentElement.classList.toggle("open");
     head.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); head.click(); } };
   }
+  $("edit").onclick = () => { editing = { stops: [...cur.stops] }; render(); window.scrollTo(0, $("trip").offsetTop - 10); };
+  const undo = $("undo");
+  if (undo) undo.onclick = () => {
+    const k = `${route.id}|${day}`;
+    const key = cur.from === "once" ? "once" : "edits";
+    const obj = loadObj(key); delete obj[k]; saveObj(key, obj);
+    render();
+  };
+  for (const b of $("trip").querySelectorAll("[data-retry]")) {
+    b.onclick = (e) => { e.stopPropagation(); building.delete(b.dataset.retry); render(); };
+  }
+}
+
+// ---------- the edit screen ----------
+
+function renderEditor() {
+  const route = routes.find((r) => r.id === $("route").value);
+  const hub = towns[route.hub];
+  const d = nextDate(day);
+  const isToday = dateKey(d) === dateKey(new Date());
+  const when = isToday ? "today" : `${DAY_NAMES[day]} ${d.getMonth() + 1}/${d.getDate()}`;
+  const s = editing.stops;
+  const changed = JSON.stringify(s) !== JSON.stringify(originalStops(route, day));
+
+  $("trip").innerHTML = `
+    <h3 class="ed-title">Stops for route ${route.id} on ${DAY_NAMES[day]}</h3>
+    <ol class="stops">
+      <li class="fixed"><span>Leave ${esc(hub.name)}</span></li>
+      ${s.length ? s.map((id, i) => `
+        <li>
+          <span class="stop-name">${esc(towns[id].name)}</span>
+          <button class="icon" data-up="${i}" ${i === 0 ? "disabled" : ""} aria-label="Move ${esc(towns[id].name)} earlier">↑</button>
+          <button class="icon" data-down="${i}" ${i === s.length - 1 ? "disabled" : ""} aria-label="Move ${esc(towns[id].name)} later">↓</button>
+          <button class="icon remove" data-remove="${i}" aria-label="Remove ${esc(towns[id].name)}">✕</button>
+        </li>`).join("") : '<li class="fixed quiet"><span>No stops: in town all day</span></li>'}
+      <li class="fixed"><span>Back to ${esc(hub.name)}</span></li>
+    </ol>
+
+    <label class="field" for="add-town">Add a stop</label>
+    <input id="add-town" type="search" placeholder="Type a town name" autocomplete="off" enterkeyhint="search">
+    <div id="matches" class="matches"></div>
+
+    <div class="ed-actions">
+      <button class="btn primary" id="save-always">Save for every ${DAY_NAMES[day]}</button>
+      <button class="btn" id="save-once">Only ${when}</button>
+      <button class="btn" id="cancel">Cancel</button>
+    </div>
+    ${changed ? "" : '<p class="quiet">This matches the original route.</p>'}
+    <button class="linkish" id="reset">Put back the original stops</button>`;
+
+  const redraw = () => renderEditor();
+  for (const b of $("trip").querySelectorAll("[data-remove]")) b.onclick = () => { s.splice(+b.dataset.remove, 1); redraw(); };
+  for (const b of $("trip").querySelectorAll("[data-up]")) b.onclick = () => { const i = +b.dataset.up; [s[i - 1], s[i]] = [s[i], s[i - 1]]; redraw(); };
+  for (const b of $("trip").querySelectorAll("[data-down]")) b.onclick = () => { const i = +b.dataset.down; [s[i + 1], s[i]] = [s[i], s[i + 1]]; redraw(); };
+
+  const input = $("add-town");
+  input.oninput = () => {
+    const q = input.value.trim().toLowerCase();
+    if (!q) { $("matches").innerHTML = ""; return; }
+    const list = Object.values(towns)
+      .filter((t) => t.name.toLowerCase().includes(q) && t.id !== route.hub)
+      .sort((a, b) => (b.name.toLowerCase().startsWith(q) - a.name.toLowerCase().startsWith(q))
+                      || (b.known - a.known) || a.name.localeCompare(b.name))
+      .slice(0, 8);
+    $("matches").innerHTML = list.length
+      ? list.map((t) => `<button class="match" data-add="${t.id}">${esc(t.name)}${t.state !== "ND" ? `, ${t.state}` : ""}</button>`).join("")
+      : '<p class="quiet">No town by that name.</p>';
+    for (const b of $("matches").querySelectorAll("[data-add]")) b.onclick = () => { s.push(b.dataset.add); redraw(); $("add-town").focus(); };
+  };
+
+  const close = () => { editing = null; render(); };
+  const k = `${route.id}|${day}`;
+  $("save-always").onclick = () => {
+    const edits = loadObj("edits");
+    if (changed) edits[k] = [...s]; else delete edits[k];
+    saveObj("edits", edits);
+    const once = loadObj("once"); delete once[k]; saveObj("once", once);
+    close();
+  };
+  $("save-once").onclick = () => {
+    const once = loadObj("once");
+    once[k] = { date: dateKey(d), stops: [...s] };
+    saveObj("once", once);
+    close();
+  };
+  $("cancel").onclick = close;
+  $("reset").onclick = () => { editing.stops = originalStops(route, day); redraw(); };
 }
 
 function legCard(title, sub, rep, i) {
@@ -238,10 +386,13 @@ async function loadRoads() {
 
 async function start() {
   try {
-    const [t, r, l, ru] = await Promise.all(["towns", "routes", "legs", "rules"].map((n) => getJSON(`data/${n}.json`)));
-    towns = Object.fromEntries(t.towns.map((x) => [x.id, x]));
+    const [t, r, l, ru, p] = await Promise.all(["towns", "routes", "legs", "rules", "places"].map((n) => getJSON(`data/${n}.json`)));
+    // known towns first, then every other ND town for adding stops
+    towns = Object.fromEntries(t.towns.map((x) => [x.id, { ...x, known: true }]));
+    for (const [id, name, lat, lon] of p.places) towns[id] ||= { id, name, lat, lon, state: "ND", known: false };
     routes = r.routes;
     legs = new Map(l.legs.map((x) => [x.id, x]));
+    for (const leg of savedBuiltLegs()) if (!legs.has(leg.id)) legs.set(leg.id, leg);
     rules = ru;
   } catch (e) {
     $("trip").innerHTML = `<p class="warn">The app's data couldn't be loaded (${esc(e.message)}).</p>`;
