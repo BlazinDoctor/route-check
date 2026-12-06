@@ -54,5 +54,6 @@
     "in_town_radius_miles": 5
   },
 
-  "stale_minutes": 120
+  "stale_minutes": 120,
+  "stale_report_hours": 8
 }

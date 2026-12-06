@@ -11,6 +11,8 @@ const LEVEL = {
   bad:     { label: "Bad",      sym: "✕" },
   dontgo:  { label: "Don't go", sym: "⛔" },
   none:    { label: "No report", sym: "–" },
+  // good, but the road reports behind it are old (not checked recently)
+  goodold: { label: "Good", sym: "✓", sr: "Good, but not checked recently" },
 };
 const WORK_DAYS = ["mon", "tue", "thu", "fri"];
 // Ordering site for a route, e.g. route 3165 -> routeEnvId=523165
@@ -48,7 +50,7 @@ function driveTime(mi) {
 
 function badge(level) {
   const l = LEVEL[level || "none"];
-  return `<span class="badge lv-${level || "none"}"><span aria-hidden="true">${l.sym}</span> ${l.label}</span>`;
+  return `<span class="badge lv-${level || "none"}"${l.sr ? ` title="${l.sr}" aria-label="${l.sr}"` : ""}><span aria-hidden="true">${l.sym}</span> ${l.label}</span>`;
 }
 
 function findLeg(a, b) {
@@ -116,10 +118,10 @@ function segmentList(rep) {
   if (!rep.segments.length) return '<p class="quiet">No road reports here. NDDOT only reports on state highways, not city or county roads.</p>';
   return '<ul class="segs">' + rep.segments.map((s) => `
     <li>
-      ${badge(s.level)}
+      ${badge(s.level === "good" && isOld(s.reported) ? "goodold" : s.level)}
       <div><b>${esc(condText(s))}</b> on ${esc(s.road)}${DIRS[s.dir] ? ` <span class="quiet">${DIRS[s.dir]}</span>` : ""}<br>
       <span class="quiet">${esc(s.from)} to ${esc(s.to)}${s.speeds && s.speeds !== "Normal" ? ` · speeds ${esc(s.speeds.toLowerCase())}` : ""}
-      · road report ${age(s.reported)}</span>
+      · ${isOld(s.reported) && s.reported ? `as of ${reportTime(s.reported)}` : `road report ${age(s.reported)}`}</span>
       ${s.comment ? `<br><span class="quiet">“${esc(s.comment)}”</span>` : ""}</div>
     </li>`).join("") + "</ul>";
 }
@@ -132,17 +134,40 @@ function incidentList(rep) {
       <span class="quiet">${esc(a.road)} ${a.at ? "at " + esc(a.at) : ""} · ${age(a.reported)}</span></div></li>`).join("") + "</ul>";
 }
 
+// A road report older than this isn't trusted as "good": overnight, NDDOT
+// often leaves reports alone until the plows head out.
+const isOld = (iso) => !iso || Date.now() - new Date(iso) > rules.stale_report_hours * 3600000;
+
+// "8:30 PM yesterday", "6:10 AM", "Fri 3:00 PM"
+function reportTime(iso) {
+  const d = new Date(iso), now = new Date();
+  const t = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  if (dateKey(d) === dateKey(now)) return t;
+  const y = new Date(now); y.setDate(y.getDate() - 1);
+  if (dateKey(d) === dateKey(y)) return `${t} yesterday`;
+  return `${DAY_NAMES[DAYS[d.getDay()]]} ${t}`;
+}
+
+// True when the road part of a leg is "good" only on old reports.
+function roadUnverified(rep) {
+  return rep.level === "good" && rep.segments.some((s) => isOld(s.reported));
+}
+
 function legSummary(rep) {
   if (roadsStale) return `Road reports are out of date. Check ${ND_ROADS}.`;
   if (!rep.segments.length) return "No road reports here. NDDOT only reports on state highways, not city or county roads.";
   const worst = rep.segments.reduce((a, b) => (LEVELS.indexOf(b.level) > LEVELS.indexOf(a.level) ? b : a));
   const times = rep.segments.map((s) => s.reported).filter(Boolean).sort();
-  const span = times.length > 1 && age(times[0]) !== age(times[times.length - 1])
-    ? `road reports ${age(times[times.length - 1]).replace(" old", "")} to ${age(times[0])}`
-    : `road report ${age(times[0])}`;
-  let t = worst.level === "good"
-    ? `No problems reported · ${span}`
-    : `${esc(condText(worst))} on ${esc(worst.road)}, ${esc(worst.from)} to ${esc(worst.to)} · road report ${age(worst.reported)}`;
+  let t;
+  if (worst.level !== "good") {
+    t = `${esc(condText(worst))} on ${esc(worst.road)}, ${esc(worst.from)} to ${esc(worst.to)} · road report ${age(worst.reported)}`;
+  } else if (times.length && isOld(times[times.length - 1])) {
+    t = `<span class="old">Good as of ${reportTime(times[0])}, no newer report</span>`;
+  } else if (times.length && isOld(times[0])) {
+    t = `<span class="old">Good, but part of it was last checked ${reportTime(times[0])}</span>`;
+  } else {
+    t = `Good · road report${times.length > 1 ? "s" : ""} ${age(times[times.length - 1]).replace(" old", "")}${times.length > 1 && age(times[0]) !== age(times[times.length - 1]) ? ` to ${age(times[0])}` : ` old`}`;
+  }
   if (rep.coverage < 0.5) t += "<br>Road reports cover only part of this leg.";
   return t;
 }
@@ -226,7 +251,7 @@ function render() {
   } else if (cur.from === "edit") {
     out.push(`<p class="quiet note">Changed on this phone for every ${DAY_NAMES[day]}. <button class="linkish" id="undo">Undo</button></p>`);
   }
-  let tripLevel = null, totalMi = 0;
+  let tripLevel = null, totalMi = 0, unverified = false;
   const date = nextDate(day);
   const isToday = dateKey(date) === dateKey(new Date());
   const win = windowFor(date);
@@ -234,7 +259,7 @@ function render() {
   const lift = (lv) => { if (lv) tripLevel = worse(tripLevel || "good", lv); };
   // road reports describe the roads right now: count them only when checking today or tomorrow
   const roadCounts = (date - new Date()) < 36 * 3600000;
-  const roadLv = (rep) => (roadCounts ? rep.level : null);
+  const roadLv = (rep) => { rep.roadCounts = roadCounts; return roadCounts ? rep.level : null; };
 
   if (trip.length === 1) {
     const town = towns[trip[0]];
@@ -245,6 +270,7 @@ function render() {
       ? sensorsNear([{ at: [town.lon, town.lat], mi: 0 }], roads.sensors, rules, rules.match.in_town_radius_miles) : [];
     const level = combine(roadLv(rep), wx.level, sens);
     lift(level);
+    if (level === "good" && roadCounts && roadUnverified(rep)) unverified = true;
     out.push(legCard(`In and around ${esc(town.name)}`, "Roads within 5 miles of town", level, rep, wx, sens, 0));
   } else {
     for (let i = 1; i < trip.length; i++) {
@@ -272,6 +298,7 @@ function render() {
         ? sensorsNear(legLinePoints(leg, reverse), roads.sensors, rules, rules.sensors.near_leg_miles) : [];
       const level = combine(roadLv(rep), wx.level, sens);
       lift(level);
+      if (level === "good" && roadCounts && roadUnverified(rep)) unverified = true;
       const sub = `${esc(roadNames(leg, rep))} · ${Math.round(leg.miles)} mi · about ${driveTime(leg.miles)}`;
       out.push(legCard(title, sub, level, rep, wx, sens, i, leg, reverse));
     }
@@ -282,7 +309,7 @@ function render() {
     : `${DAY_NAMES[day]} ${date.getMonth() + 1}/${date.getDate()}, ${clock(win.from)}–${clock(win.to)}`;
   $("trip").innerHTML = `
     <div class="trip-head">
-      ${badge(tripLevel)}
+      ${badge(tripLevel === "good" && unverified ? "goodold" : tripLevel)}
       <div><b>${trip.length > 1 ? trip.map((t) => esc(towns[t].name)).join(" → ") : `In town: ${esc(towns[trip[0]].name)}`}</b><br>
       <span class="quiet">${trip.length > 1 ? `${Math.round(totalMi)} mi of driving · about ${driveTime(totalMi)}` : "No highway legs today"}</span><br>
       <span class="quiet">Weather checked for ${winText}</span><br>
@@ -476,7 +503,7 @@ function legCard(title, sub, level, rep, wx, sens, i, leg, reverse) {
   return `
     <div class="leg${openLegs[key] ? " open" : ""}">
       <div class="leg-head" data-open="${i}" data-key="${esc(key)}" role="button" tabindex="0" aria-label="${title.replace(/<[^>]+>/g, "")}, show details">
-        ${badge(level)}
+        ${badge(level === "good" && rep.roadCounts && roadUnverified(rep) ? "goodold" : level)}
         <div class="leg-text"><b>${title}</b><br>
           <span class="quiet">${sub}</span>
           <div class="line"><span class="tag">Road now</span> ${legSummary(rep)}</div>

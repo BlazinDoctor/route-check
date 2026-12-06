@@ -111,3 +111,7 @@ input[type="search"] {
   margin: -.4rem 0 1rem; padding: .45rem .7rem; font-size: .88rem; color: #c9cfe0;
   background: #1a1f2e; border: 1px solid #2c3550; border-radius: .5rem;
 }
+
+/* good, but only on old road reports: grey instead of green */
+.lv-goodold { color: var(--quiet); border-style: dashed; }
+.old { color: var(--quiet); }
