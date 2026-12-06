@@ -120,27 +120,41 @@ def thin(line):
 
 # ---------- route filter ----------
 
+CELL = 0.1   # degrees; route points are bucketed into cells this size for fast lookup
+
+
+def cell_of(p):
+    return (math.floor(p[0] / CELL), math.floor(p[1] / CELL))
+
+
 def load_route_points(path):
-    """Sample points from data/legs.json ([lon, lat] list), or None if there are no legs yet."""
+    """Points along every leg in data/legs.json, bucketed by cell, or None if there are no legs yet."""
     if not os.path.exists(path):
         return None
     with open(path, encoding="utf-8") as f:
         legs = json.load(f)
-    pts = []
+    cells = {}
     for leg in legs.get("legs", []):
-        for p in leg.get("points", []):
-            pts.append([p["lon"], p["lat"]])
-    return pts or None
+        for p in leg.get("line") or [[q["lon"], q["lat"]] for q in leg.get("points", [])]:
+            cells.setdefault(cell_of(p), []).append(p)
+    return cells or None
 
 
-def near_route(lines, route_pts):
-    if route_pts is None:
+def near_route(lines, route_cells):
+    if route_cells is None:
         return True          # no saved legs yet: keep the whole state
     for line in lines:
-        for p in line:
-            for r in route_pts:
-                if miles_between(p, r) <= NEAR_ROUTE_MILES:
-                    return True
+        # check each stretch of the report's line, filling gaps between far-apart vertices
+        for a, b in zip(line, line[1:] or line):
+            steps = max(1, int(miles_between(a, b) / 1.0))
+            for i in range(steps + 1):
+                p = [a[0] + (b[0] - a[0]) * i / steps, a[1] + (b[1] - a[1]) * i / steps]
+                cx, cy = cell_of(p)
+                for dx in (-1, 0, 1):
+                    for dy in (-1, 0, 1):
+                        for r in route_cells.get((cx + dx, cy + dy), ()):
+                            if miles_between(p, r) <= NEAR_ROUTE_MILES:
+                                return True
     return False
 
 

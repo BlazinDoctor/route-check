@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Route Map</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+  :root { --bg: #121418; --panel: #1b1e24; --border: #2a2f38; --text: #e6e8eb; --quiet: #9aa3ad; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  #map { position: absolute; inset: 0; }
+  #info { position: absolute; z-index: 1000; left: 10px; right: 10px; bottom: 10px; max-width: 26rem;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
+    font-size: 15px; line-height: 1.4; }
+  #info .quiet { color: var(--quiet); font-size: 13px; }
+  .leaflet-container { background: var(--bg); }
+  .dark-tiles { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.5); }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="info">Tap a road to see the leg. <span class="quiet">Dots are weather check points.</span></div>
+<script>
+const map = L.map("map", { zoomControl: false }).setView([47.6, -100.6], 7);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  attribution: "© OpenStreetMap contributors", maxZoom: 14, className: "dark-tiles",
+}).addTo(map);
+
+const info = document.getElementById("info");
+
+Promise.all([fetch("../data/legs.json").then(r => r.json()), fetch("../data/towns.json").then(r => r.json())])
+  .then(([legs, towns]) => {
+    const name = Object.fromEntries(towns.towns.map(t => [t.id, t.name]));
+    for (const t of towns.towns) {
+      L.circleMarker([t.lat, t.lon], { radius: t.hub ? 7 : 4, color: t.hub ? "#d9a441" : "#9aa3ad",
+        fillOpacity: 1, weight: 1 }).bindTooltip(t.name).addTo(map);
+    }
+    for (const leg of legs.legs) {
+      const line = L.polyline(leg.line.map(([lon, lat]) => [lat, lon]),
+        { color: "#5b9cf5", weight: 4, opacity: .75 }).addTo(map);
+      line.on("click", () => {
+        info.innerHTML = `<b>${name[leg.from]} ↔ ${name[leg.to]}</b> · ${leg.miles} mi<br>` +
+          `${leg.roads.join(", ") || "local roads"}<br>` +
+          `<span class="quiet">${leg.points.length} check points: ` +
+          leg.points.map(p => `mi ${p.mi} (${p.office} ${p.x},${p.y})`).join(" · ") + "</span>";
+      });
+      for (const p of leg.points) {
+        L.circleMarker([p.lat, p.lon], { radius: 2.5, color: "#4caf7a", fillOpacity: 1, weight: 1 }).addTo(map);
+      }
+    }
+  });
+</script>
+</body>
+</html>

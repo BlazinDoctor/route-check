@@ -1,0 +1,123 @@
+{
+  "note": "Ty's routes, one trip per weekday. Each trip is the towns in driving order, starting and ending at the hub. A trip of just the hub means in town all day. Town ids are from towns.json.",
+  "routes": [
+    {
+      "id": "3899", "hub": "williston",
+      "trips": {
+        "mon": ["williston"], "tue": ["williston"], "thu": ["williston"], "fri": ["williston"]
+      },
+      "maybe": "Ray may be added soon"
+    },
+    {
+      "id": "3912", "hub": "williston",
+      "trips": {
+        "mon": ["williston", "culbertson", "williston"],
+        "tue": ["williston", "watford-city", "williston"],
+        "fri": ["williston", "watford-city", "williston"]
+      }
+    },
+    {
+      "id": "2221", "hub": "minot",
+      "trips": {
+        "mon": ["minot"], "thu": ["minot"],
+        "tue": ["minot", "harvey", "velva", "minot"],
+        "fri": ["minot", "harvey", "velva", "minot"]
+      }
+    },
+    {
+      "id": "1665", "hub": "minot",
+      "trips": {
+        "mon": ["minot", "stanley", "new-town", "parshall", "garrison", "minot"],
+        "thu": ["minot", "stanley", "new-town", "parshall", "garrison", "minot"]
+      },
+      "maybe": "The regular driver doesn't always run it in this order"
+    },
+    {
+      "id": "3163", "hub": "minot",
+      "trips": {
+        "mon": ["minot", "westhope", "mohall", "kenmare", "burlington", "minot"],
+        "thu": ["minot", "mohall", "kenmare", "burlington", "minot"],
+        "tue": ["minot", "minot-afb", "minot"],
+        "fri": ["minot", "minot-afb", "minot"]
+      }
+    },
+    {
+      "id": "3164", "hub": "minot",
+      "trips": {
+        "mon": ["minot", "bottineau", "dunseith", "minot"],
+        "tue": ["minot", "rugby", "belcourt", "rolla", "cando", "leeds", "minot"],
+        "thu": ["minot", "rugby", "belcourt", "dunseith", "minot"],
+        "fri": ["minot", "bottineau", "minot"]
+      }
+    },
+    {
+      "id": "3170", "hub": "devils-lake",
+      "trips": {
+        "mon": ["devils-lake", "lakota", "cooperstown", "carrington", "new-rockford", "devils-lake"],
+        "thu": ["devils-lake", "lakota", "cooperstown", "carrington", "new-rockford", "devils-lake"],
+        "tue": ["devils-lake", "casino", "fort-totten", "maddock", "fessenden", "devils-lake"],
+        "fri": ["devils-lake", "casino", "maddock", "fessenden", "devils-lake"]
+      }
+    },
+    {
+      "id": "1650", "hub": "jamestown",
+      "trips": {
+        "mon": ["jamestown"], "thu": ["jamestown"],
+        "tue": ["jamestown", "valley-city", "wimbledon", "jamestown"],
+        "fri": ["jamestown", "valley-city", "jamestown"]
+      }
+    },
+    {
+      "id": "3165", "hub": "bismarck",
+      "trips": {
+        "mon": ["bismarck", "mandan", "lincoln", "bismarck"],
+        "thu": ["bismarck", "mandan", "lincoln", "bismarck"],
+        "tue": ["bismarck"], "fri": ["bismarck"]
+      }
+    },
+    {
+      "id": "3166", "hub": "bismarck",
+      "trips": {
+        "mon": ["bismarck"], "tue": ["bismarck"], "thu": ["bismarck"], "fri": ["bismarck"]
+      },
+      "maybe": "About 20 stops all over Bismarck"
+    },
+    {
+      "id": "3168", "hub": "bismarck",
+      "trips": {
+        "mon": ["bismarck", "mandan", "new-salem", "hazen", "beulah", "bismarck"],
+        "thu": ["bismarck", "mandan", "new-salem", "hazen", "beulah", "bismarck"],
+        "tue": ["bismarck", "washburn", "underwood", "wilton", "bismarck"],
+        "fri": ["bismarck", "mandan", "washburn", "underwood", "wilton", "bismarck"]
+      }
+    },
+    {
+      "id": "3169", "hub": "bismarck",
+      "trips": {
+        "mon": ["bismarck", "steele", "napoleon", "wishek", "linton", "hazelton", "bismarck"],
+        "thu": ["bismarck", "steele", "napoleon", "wishek", "linton", "hazelton", "bismarck"],
+        "tue": ["bismarck"], "fri": ["bismarck"]
+      }
+    },
+    {
+      "id": "1563", "hub": "dickinson",
+      "trips": {
+        "mon": ["dickinson", "belfield", "bowman", "scranton", "new-england", "dickinson"],
+        "thu": ["dickinson", "belfield", "bowman", "new-england", "dickinson"],
+        "tue": ["dickinson", "hettinger", "mott", "elgin", "glen-ullin", "richardton", "dickinson"],
+        "fri": ["dickinson", "bowman", "hettinger", "mott", "elgin", "glen-ullin", "richardton", "dickinson"]
+      }
+    },
+    {
+      "id": "1564", "hub": "dickinson",
+      "trips": {
+        "mon": ["dickinson", "killdeer", "dickinson"],
+        "thu": ["dickinson", "killdeer", "dickinson"],
+        "tue": ["dickinson"], "fri": ["dickinson"]
+      }
+    }
+  ],
+  "extra_legs": [
+    ["williston", "ray"]
+  ]
+}
