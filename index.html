@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#121418">
+<title>Route Check</title>
+<style>
+  :root {
+    --bg: #121418; --panel: #1b1e24; --border: #2a2f38;
+    --text: #e6e8eb; --quiet: #9aa3ad; --accent: #5b9cf5;
+    --good: #4caf7a; --caution: #d9a441; --bad: #e05d5d;
+    font-size: 17px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.45;
+  }
+  main { max-width: 32rem; margin: 0 auto; padding: 1rem; }
+  h1 { font-size: 1.4rem; margin: .5rem 0 1rem; }
+  h2 { font-size: 1rem; color: var(--quiet); font-weight: 600; margin: 0 0 .5rem; }
+  .panel {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: .75rem; padding: 1rem; margin-bottom: 1rem;
+  }
+  .big { font-size: 1.25rem; }
+  .quiet { color: var(--quiet); font-size: .9rem; }
+  .ok { color: var(--good); }
+  .warn { color: var(--caution); }
+  a { color: var(--accent); }
+  table { width: 100%; border-collapse: collapse; font-size: .95rem; }
+  td { padding: .2rem 0; }
+  td:last-child { text-align: right; color: var(--quiet); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Route Check</h1>
+
+  <section class="panel">
+    <h2>Road reports</h2>
+    <div id="status" class="big">Loading…</div>
+    <div id="detail" class="quiet"></div>
+  </section>
+
+  <section class="panel" id="counts-panel" hidden>
+    <h2>Statewide road conditions right now</h2>
+    <table id="counts"></table>
+  </section>
+
+  <section class="panel">
+    <h2>About</h2>
+    <p class="quiet">
+      The trip check is still being built. This page only shows whether the
+      road data is coming in on time.
+    </p>
+    <p class="quiet">
+      Road data is provided as-is by the North Dakota DOT, without warranty
+      or liability. Always check
+      <a href="https://travel.dot.nd.gov/">ND Roads</a> or call 511 before
+      you travel.
+    </p>
+    <p class="quiet">Weather from the National Weather Service.</p>
+  </section>
+</main>
+
+<script>
+const STALE_MIN = 120;   // older than 2 hours: don't show the data, point to ND Roads
+
+function ageText(min) {
+  if (min < 1) return "just now";
+  if (min < 60) return `${min} min old`;
+  const h = Math.floor(min / 60), m = min % 60;
+  return m ? `${h} h ${m} min old` : `${h} h old`;
+}
+
+async function load() {
+  const status = document.getElementById("status");
+  const detail = document.getElementById("detail");
+  let data;
+  try {
+    const r = await fetch("data/roads-now.json", { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    data = await r.json();
+  } catch (e) {
+    status.innerHTML = '<span class="warn">⚠ Road data couldn\'t be loaded.</span>';
+    detail.innerHTML = 'Check <a href="https://travel.dot.nd.gov/">ND Roads</a> instead.';
+    return;
+  }
+
+  const fetched = new Date(data.fetched_at);
+  const min = Math.round((Date.now() - fetched) / 60000);
+  const when = fetched.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+
+  if (min > STALE_MIN) {
+    status.innerHTML = `<span class="warn">⚠ Road report is ${ageText(min)}.</span>`;
+    detail.innerHTML = 'The update job hasn\'t run in over 2 hours, so these reports aren\'t shown. ' +
+      'Check <a href="https://travel.dot.nd.gov/">ND Roads</a> instead.';
+    return;
+  }
+
+  status.innerHTML = `<span class="ok">✓ Road report ${ageText(min)}</span>`;
+  detail.textContent = `Downloaded at ${when}. Updates every 15 minutes, 5 a.m.–10 p.m. Central.`;
+
+  const tally = {};
+  for (const r of data.roads) tally[r.condition || "No report"] = (tally[r.condition || "No report"] || 0) + 1;
+  const rows = Object.entries(tally).sort((a, b) => b[1] - a[1])
+    .map(([k, v]) => `<tr><td>${k}</td><td>${v} segments</td></tr>`);
+  rows.push(`<tr><td>Closures</td><td>${data.closed.length}</td></tr>`);
+  rows.push(`<tr><td>Incidents and warnings</td><td>${data.alerts.length}</td></tr>`);
+  document.getElementById("counts").innerHTML = rows.join("");
+  document.getElementById("counts-panel").hidden = false;
+}
+
+load();
+setInterval(load, 60000);
+</script>
+</body>
+</html>
