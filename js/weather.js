@@ -1,0 +1,238 @@
+// Weather along a leg from the National Weather Service.
+//  - Forecast: the detailed grid data (/gridpoints/{office}/{x},{y}), turned into
+//    one entry per hour. Cached on the phone for 30 minutes per grid.
+//  - Warnings: /alerts/active for ND and MT, matched to each point's forecast zone
+//    or county.
+// No arrival times: a leg is rated on the worst weather anywhere along it during
+// the driving window for the day (see windowFor).
+
+const API = "https://api.weather.gov";
+const CACHE_MIN = 30;
+const memo = new Map();
+
+// ---------- fetching ----------
+
+async function getJSON(url) {
+  const r = await fetch(url, { headers: { Accept: "application/geo+json" } });
+  if (!r.ok) throw new Error(`weather service answered ${r.status}`);
+  return r.json();
+}
+
+function cacheGet(key) {
+  try {
+    const v = JSON.parse(localStorage.getItem(key) || "null");
+    if (v && Date.now() - v.at < CACHE_MIN * 60000) return v.data;
+  } catch { /* no cache */ }
+  return null;
+}
+function cacheSet(key, data) {
+  try { localStorage.setItem(key, JSON.stringify({ at: Date.now(), data })); } catch { /* full: skip */ }
+}
+
+// "PT6H", "P2DT19H" -> hours
+function hoursOf(dur) {
+  const m = /P(?:(\d+)D)?(?:T(?:(\d+)H)?)?/.exec(dur);
+  return (+(m[1] || 0)) * 24 + (+(m[2] || 0)) || 1;
+}
+
+// Expands one NWS time series into a value per hour (key = hour start, ms).
+// Amounts (snow, ice, rain) are spread evenly over their period.
+function hourly(series, { spread = false, conv = (x) => x } = {}) {
+  const out = new Map();
+  for (const v of series?.values || []) {
+    const [start, dur] = v.validTime.split("/");
+    const n = hoursOf(dur);
+    const t0 = Date.parse(start);
+    for (let i = 0; i < n; i++) {
+      const val = v.value == null ? null : spread ? conv(v.value) / n : conv(v.value);
+      out.set(t0 + i * 3600000, val);
+    }
+  }
+  return out;
+}
+
+const f = (c) => (c == null ? null : c * 9 / 5 + 32);
+const mph = (k) => (k == null ? null : k / 1.609344);
+const inch = (mm) => (mm == null ? null : mm / 25.4);
+
+function wxWords(list) {
+  // keep only precipitation that's more than a slight chance
+  return (list || []).filter((w) => w.weather && !["slight_chance"].includes(w.coverage))
+    .map((w) => ({ what: w.weather, chance: w.coverage, intensity: w.intensity }));
+}
+
+// One grid's forecast as a compact list of hours (next 3 days).
+export async function gridHours(office, x, y) {
+  const key = `wx:${office}/${x},${y}`;
+  if (memo.has(key)) return memo.get(key);
+  const cached = cacheGet(key);
+  if (cached) { memo.set(key, Promise.resolve(cached)); return cached; }
+
+  const p = getJSON(`${API}/gridpoints/${office}/${x},${y}`).then((j) => {
+    const g = j.properties;
+    const temp = hourly(g.temperature, { conv: f });
+    const wind = hourly(g.windSpeed, { conv: mph });
+    const gust = hourly(g.windGust, { conv: mph });
+    const pop = hourly(g.probabilityOfPrecipitation);
+    const snow = hourly(g.snowfallAmount, { spread: true, conv: inch });
+    const ice = hourly(g.iceAccumulation, { spread: true, conv: inch });
+    const vis = hourly(g.visibility, { conv: (m) => m / 1609.344 });
+    const wx = new Map();
+    for (const v of g.weather?.values || []) {
+      const [start, dur] = v.validTime.split("/");
+      for (let i = 0; i < hoursOf(dur); i++) wx.set(Date.parse(start) + i * 3600000, wxWords(v.value));
+    }
+    const now = Date.now() - 6 * 3600000, end = Date.now() + 8 * 24 * 3600000;
+    const hours = [];
+    for (const t of [...temp.keys()].sort((a, b) => a - b)) {
+      if (t < now || t > end) continue;
+      const r = (m) => (m.get(t) == null ? null : Math.round(m.get(t) * 100) / 100);
+      hours.push({ t, temp: r(temp), wind: r(wind), gust: r(gust), pop: r(pop),
+                   snow: r(snow), ice: r(ice), vis: r(vis), wx: wx.get(t) || [] });
+    }
+    const data = { updated: g.updateTime, hours };
+    cacheSet(key, data);
+    return data;
+  });
+  memo.set(key, p);
+  p.catch(() => memo.delete(key));
+  return p;
+}
+
+export async function activeAlerts() {
+  const key = "wx:alerts";
+  if (memo.has(key)) return memo.get(key);
+  const cached = cacheGet(key);
+  if (cached) return cached;
+  const p = getJSON(`${API}/alerts/active?area=ND,MT`).then((j) => {
+    const list = j.features.map((a) => {
+      const p = a.properties;
+      return { event: p.event, headline: p.headline, ugc: p.geocode?.UGC || [],
+               onset: p.onset || p.effective, ends: p.ends || p.expires };
+    });
+    cacheSet(key, list);
+    return list;
+  });
+  memo.set(key, p);
+  p.catch(() => memo.delete(key));
+  return p;
+}
+
+// ---------- the driving window ----------
+
+// Today: from now until 9 p.m. Another day: 5 a.m. to 9 p.m.
+export function windowFor(date) {
+  const start = new Date(date); start.setHours(5, 0, 0, 0);
+  const end = new Date(date); end.setHours(21, 0, 0, 0);
+  const now = Date.now();
+  let from = Math.max(start.getTime(), now - 3600000);
+  if (from >= end.getTime()) from = now;                       // checking late in the evening
+  return { from, to: Math.max(end.getTime(), from + 3 * 3600000) };
+}
+
+// ---------- rating ----------
+
+const LEVELS = ["good", "caution", "bad", "dontgo"];
+const worse = (a, b) => (LEVELS.indexOf(a) >= LEVELS.indexOf(b) ? a : b);
+
+function precip(h, rules) {
+  const likely = (h.pop ?? 0) >= rules.min_precip_chance || h.wx.some((w) => !/chance/.test(w.chance || ""));
+  const words = h.wx.map((w) => w.what).join(" ");
+  return {
+    snow: (h.snow ?? 0) > 0.01 || (likely && /snow/.test(words)),
+    rain: likely && /rain|drizzle|showers/.test(words) && !/freezing/.test(words),
+    freezing: (h.ice ?? 0) > 0.005 || (likely && /freezing/.test(words)),
+  };
+}
+
+// Rates one hour at one point. Returns { level, why } or null when good.
+function rateHour(hours, i, rules) {
+  const h = hours[i], w = rules;
+  const p = precip(h, w);
+  const near = (n) => hours.slice(Math.max(0, i - 6), i + 7);
+  const snowNear = near().some((x) => precip(x, w).snow);
+  const rainBefore = hours.slice(Math.max(0, i - 6), i).some((x) => precip(x, w).rain);
+  const gust = Math.round(h.gust ?? 0), temp = Math.round(h.temp ?? 99);
+
+  if (p.freezing) return { level: "bad", why: "freezing rain" };
+  if (gust >= w.blowing_snow_gust_mph && snowNear) return { level: "bad", why: `gusts to ${gust} mph with snow, blowing snow likely` };
+  if (p.snow && temp <= w.snow_rain_temp_f) return { level: "caution", why: `snow, ${temp}°F` };
+  if (p.rain && temp <= w.snow_rain_temp_f) return { level: "caution", why: `rain at ${temp}°F` };
+  if (gust >= w.gust_caution_mph) return { level: "caution", why: `gusts to ${gust} mph` };
+  if (temp <= 32 && rainBefore) return { level: "caution", why: `${temp}°F after rain, wet roads may freeze` };
+  return null;
+}
+
+function clock(t) {
+  return new Date(t).toLocaleTimeString([], { hour: "numeric" }).replace(":00", "").replace(" ", " ");
+}
+
+// Weather for a whole leg. `grids` maps "office/x,y" -> gridHours() result.
+export function weatherForLeg(leg, grids, alerts, win, rules, placeName) {
+  const w = rules.weather;
+  let level = "good", worst = null;
+  const points = [];
+
+  for (const pt of leg.points) {
+    const g = grids.get(`${pt.office}/${pt.x},${pt.y}`);
+    if (!g) { points.push({ pt, missing: true }); continue; }
+    const hrs = g.hours;
+    const inWin = hrs.map((h, i) => [h, i]).filter(([h]) => h.t >= win.from - 3600000 && h.t < win.to);
+    let pl = "good", pwhy = null, from = null, to = null;
+    for (const [h, i] of inWin) {
+      const r = rateHour(hrs, i, w);
+      if (!r) continue;
+      if (LEVELS.indexOf(r.level) > LEVELS.indexOf(pl)) { pl = r.level; pwhy = r.why; from = h.t; to = h.t; }
+      else if (r.level === pl) to = h.t;
+    }
+    const temps = inWin.map(([h]) => h.temp).filter((x) => x != null);
+    const gusts = inWin.map(([h]) => h.gust).filter((x) => x != null);
+    const snowTotal = inWin.reduce((s, [h]) => s + (h.snow || 0), 0);
+    const pops = inWin.map(([h]) => h.pop || 0);
+    const info = {
+      pt, level: pl, why: pwhy, from, to,
+      lo: temps.length ? Math.round(Math.min(...temps)) : null,
+      hi: temps.length ? Math.round(Math.max(...temps)) : null,
+      gust: gusts.length ? Math.round(Math.max(...gusts)) : null,
+      snow: Math.round(snowTotal * 10) / 10,
+      pop: pops.length ? Math.max(...pops) : 0,
+      place: placeName(pt),
+    };
+    points.push(info);
+    if (LEVELS.indexOf(pl) > LEVELS.indexOf(level)) { level = pl; worst = info; }
+  }
+
+  // warnings covering any point during the window
+  const warn = [];
+  for (const a of alerts || []) {
+    const lv = w.alerts[a.event];
+    if (!lv) continue;
+    const start = Date.parse(a.onset || 0), end = a.ends ? Date.parse(a.ends) : Infinity;
+    if (end < win.from || start > win.to) continue;
+    const hit = leg.points.find((p) => a.ugc.includes(p.zone) || a.ugc.includes(p.county));
+    if (!hit) continue;
+    if (!warn.some((x) => x.event === a.event)) warn.push({ ...a, level: lv, place: placeName(hit) });
+    level = worse(level, lv);
+  }
+
+  let why = null;
+  const topWarn = warn.sort((a, b) => LEVELS.indexOf(b.level) - LEVELS.indexOf(a.level))[0];
+  if (topWarn && LEVELS.indexOf(topWarn.level) >= LEVELS.indexOf(worst?.level || "good")) {
+    why = `${topWarn.event} near ${topWarn.place}`;
+  } else if (worst) {
+    const when = worst.from === worst.to ? `around ${clock(worst.from)}` : `${clock(worst.from)}–${clock(worst.to + 3600000)}`;
+    why = `${cap(worst.why)} near ${worst.place}, ${when}`;
+  } else {
+    const ok = points.filter((p) => !p.missing);
+    if (ok.length) {
+      const lo = Math.min(...ok.map((p) => p.lo)), hi = Math.max(...ok.map((p) => p.hi));
+      const gust = Math.max(...ok.map((p) => p.gust));
+      why = `${lo === hi ? lo : `${lo}–${hi}`}°F, gusts to ${gust} mph, no snow or ice expected`;
+    }
+  }
+  const missing = points.filter((p) => p.missing).length;
+  return { level: points.length === missing && !warn.length ? null : level, why, points, warnings: warn, missing };
+}
+
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+export { clock };

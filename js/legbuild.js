@@ -45,7 +45,7 @@ async function getJSON(url) {
   return r.json();
 }
 
-async function nwsPoint(lon, lat) {
+export async function nwsPoint(lon, lat) {
   const p = (await getJSON(`https://api.weather.gov/points/${lat.toFixed(4)},${lon.toFixed(4)}`)).properties;
   return { office: p.gridId, x: p.gridX, y: p.gridY,
            zone: p.forecastZone.split("/").pop(), county: p.county.split("/").pop() };

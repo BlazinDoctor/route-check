@@ -106,7 +106,11 @@ export function reportsForLeg(leg, roads, rules, reverse = false) {
     // the leg (or meets it in town) covers a short span, so it doesn't count
     const overlap = hits ? Math.min(hits * 0.5, hi - lo) : 0;
     const named = legBases.has(roadBase(seg.road));
-    if (!(named ? overlap >= m.min_overlap_named_miles : overlap >= m.min_overlap_unnamed_miles)) return;
+    // a report that only grazes the leg (most of it is off somewhere else) doesn't count
+    // unless it shares a long stretch with the leg
+    const share = pts.length ? hits / pts.length : 0;
+    const enough = share >= m.min_share || overlap >= m.long_overlap_miles;
+    if (!enough || !(named ? overlap >= m.min_overlap_named_miles : overlap >= m.min_overlap_unnamed_miles)) return;
 
     const level = closed ? "dontgo" : rateSegment(seg, rules);
     // NDDOT lists each direction separately; keep one entry, the worse one
@@ -155,4 +159,37 @@ export function reportsNearTown(town, roads, rules) {
   let level = segments.length ? "good" : null;
   for (const s of segments) level = worse(level, s.level);
   return { segments, incidents: [], coverage: 1, level };
+}
+
+// ---------- pavement sensors ----------
+
+// NDDOT road-weather stations within `radius` miles of the given points.
+// Each gets a level: very slick or icy surface = bad; cold and not dry, or
+// slick = caution; cold but dry = just a note (level null).
+export function sensorsNear(pts, sensors, rules, radius) {
+  const r = rules.sensors;
+  const out = [];
+  for (const s of sensors || []) {
+    let best = Infinity, mi = 0;
+    for (const p of pts) { const d = miles(p.at, [s.lon, s.lat]); if (d < best) { best = d; mi = p.mi; } }
+    if (best > radius) continue;
+    // NDDOT status words come camelCased: "chemicallyWet" -> "chemically wet"
+    let surface = (s.surface || "").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
+    const unknown = !surface || surface === "other" || surface === "error";
+    if (unknown) surface = "";
+    if (unknown && s.surface_f == null) continue;      // sensor isn't reporting anything useful
+    const cold = s.surface_f != null && s.surface_f <= r.cold_surface_f;
+    const dry = unknown || surface === "dry";
+    let level = null, why;
+    const t = s.surface_f != null ? `${Math.round(s.surface_f)}°F` : "temperature unknown";
+    if (/ice|snow/.test(surface) && !/watch/.test(surface)) { level = "bad"; why = `sensor reports ${surface}, road surface ${t}`; }
+    else if (unknown) { why = `road surface ${t}${cold ? ", cold enough to ice" : ""} (sensor can't tell if it's wet)`; }
+    else if (s.friction != null && s.friction < r.very_low_grip) { level = "bad"; why = `very slick road surface (grip ${s.friction}), ${t}`; }
+    else if (s.friction != null && s.friction < r.low_grip) { level = "caution"; why = `slick road surface (grip ${s.friction}), ${t}`; }
+    else if (cold && !dry) { level = "caution"; why = `road surface ${t} and ${surface}: cold enough to ice`; }
+    else if (cold) { why = `road surface ${t} and dry: cold enough to ice if it gets wet`; }
+    else why = `road surface ${t}, ${surface || "condition unknown"}`;
+    out.push({ ...s, level, why, mi });
+  }
+  return out.sort((a, b) => a.mi - b.mi);
 }

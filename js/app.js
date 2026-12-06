@@ -1,5 +1,7 @@
-import { reportsForLeg, reportsNearTown, roadBase, LEVELS, worse } from "./roads.js";
-import { buildLeg, savedBuiltLegs } from "./legbuild.js";
+import { reportsForLeg, reportsNearTown, roadBase, sensorsNear, miles, LEVELS, worse } from "./roads.js";
+import { gridHours, activeAlerts, weatherForLeg, windowFor, clock } from "./weather.js";
+import { sunTimes } from "./sun.js";
+import { buildLeg, savedBuiltLegs, nwsPoint } from "./legbuild.js";
 
 const DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 const DAY_NAMES = { mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri", sat: "Sat", sun: "Sun" };
@@ -194,9 +196,26 @@ function ensureLeg(a, b) {
 
 let editing = null;   // { stops: [...] } while the edit screen is open
 
+// A small notice at the top while it's dark at the hub.
+function renderDark(hub) {
+  const now = Date.now();
+  const today = sunTimes(new Date(), hub.lat, hub.lon);
+  const el = $("dark");
+  if (!today.rise || (now >= today.rise && now < today.set)) { el.hidden = true; return; }
+  const t = (ms) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  if (now < today.rise) {
+    el.textContent = `☾ Dark out in ${hub.name} until sunrise at ${t(today.rise)}.`;
+  } else {
+    const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1);
+    el.textContent = `☾ Dark out in ${hub.name} since sunset at ${t(today.set)}. Sunrise tomorrow ${t(sunTimes(tomorrow, hub.lat, hub.lon).rise)}.`;
+  }
+  el.hidden = false;
+}
+
 function render() {
   if (editing) return renderEditor();
   const route = routes.find((r) => r.id === $("route").value);
+  renderDark(towns[route.hub]);
   const cur = currentStops(route, day);
   const trip = cur.stops.length ? [route.hub, ...cur.stops, route.hub] : [route.hub];
   const out = [];
@@ -208,12 +227,25 @@ function render() {
     out.push(`<p class="quiet note">Changed on this phone for every ${DAY_NAMES[day]}. <button class="linkish" id="undo">Undo</button></p>`);
   }
   let tripLevel = null, totalMi = 0;
+  const date = nextDate(day);
+  const isToday = dateKey(date) === dateKey(new Date());
+  const win = windowFor(date);
+  const alerts = wxAlerts();
+  const lift = (lv) => { if (lv) tripLevel = worse(tripLevel || "good", lv); };
+  // road reports describe the roads right now: count them only when checking today or tomorrow
+  const roadCounts = (date - new Date()) < 36 * 3600000;
+  const roadLv = (rep) => (roadCounts ? rep.level : null);
 
   if (trip.length === 1) {
     const town = towns[trip[0]];
     const rep = roads && !roadsStale ? reportsNearTown(town, roads, rules) : { segments: [], incidents: [], level: null };
-    tripLevel = rep.level;
-    out.push(legCard(`Roads around ${esc(town.name)}`, "Within 5 miles of town", rep, 0));
+    const pt = townPoint(town);
+    const wx = pt ? weatherFor({ points: [pt] }, alerts, win) : { level: null, why: "Checking the forecast…", points: [], warnings: [] };
+    const sens = isToday && roads && !roadsStale
+      ? sensorsNear([{ at: [town.lon, town.lat], mi: 0 }], roads.sensors, rules, rules.match.in_town_radius_miles) : [];
+    const level = combine(roadLv(rep), wx.level, sens);
+    lift(level);
+    out.push(legCard(`In and around ${esc(town.name)}`, "Roads within 5 miles of town", level, rep, wx, sens, 0));
   } else {
     for (let i = 1; i < trip.length; i++) {
       const a = trip[i - 1], b = trip[i];
@@ -231,24 +263,35 @@ function render() {
       }
       const { leg, reverse } = found;
       totalMi += leg.miles;
+      // the leg's check points in the order they're driven
+      const pts = reverse ? [...leg.points].reverse().map((p) => ({ ...p, mi: Math.round((leg.miles - p.mi) * 10) / 10 })) : leg.points;
       const rep = roads && !roadsStale ? reportsForLeg(leg, roads, rules, reverse)
                                        : { segments: [], incidents: [], level: null, coverage: 0 };
-      tripLevel = rep.level ? worse(tripLevel || "good", rep.level) : tripLevel;
+      const wx = weatherFor({ points: pts }, alerts, win);
+      const sens = isToday && roads && !roadsStale
+        ? sensorsNear(legLinePoints(leg, reverse), roads.sensors, rules, rules.sensors.near_leg_miles) : [];
+      const level = combine(roadLv(rep), wx.level, sens);
+      lift(level);
       const sub = `${esc(roadNames(leg, rep))} · ${Math.round(leg.miles)} mi · about ${driveTime(leg.miles)}`;
-      out.push(legCard(title, sub, rep, i));
+      out.push(legCard(title, sub, level, rep, wx, sens, i, leg, reverse));
     }
   }
 
+  const winText = isToday
+    ? `today until ${clock(win.to)}`
+    : `${DAY_NAMES[day]} ${date.getMonth() + 1}/${date.getDate()}, ${clock(win.from)}–${clock(win.to)}`;
   $("trip").innerHTML = `
     <div class="trip-head">
       ${badge(tripLevel)}
       <div><b>${trip.length > 1 ? trip.map((t) => esc(towns[t].name)).join(" → ") : `In town: ${esc(towns[trip[0]].name)}`}</b><br>
       <span class="quiet">${trip.length > 1 ? `${Math.round(totalMi)} mi of driving · about ${driveTime(totalMi)}` : "No highway legs today"}</span><br>
+      <span class="quiet">Weather checked for ${winText}</span><br>
+      ${roadCounts ? "" : `<span class="quiet">Road reports show today’s roads, so they aren’t counted for this day.</span><br>`}
       <button class="btn small" id="edit">✎ Edit stops</button></div>
     </div>` + out.join("");
 
   for (const head of $("trip").querySelectorAll(".leg-head[data-open]")) {
-    head.onclick = () => head.parentElement.classList.toggle("open");
+    head.onclick = () => { head.parentElement.classList.toggle("open"); openLegs[head.dataset.key] = head.parentElement.classList.contains("open"); };
     head.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); head.click(); } };
   }
   $("edit").onclick = () => { editing = { stops: [...cur.stops] }; render(); window.scrollTo(0, $("trip").offsetTop - 10); };
@@ -262,6 +305,89 @@ function render() {
   for (const b of $("trip").querySelectorAll("[data-retry]")) {
     b.onclick = (e) => { e.stopPropagation(); building.delete(b.dataset.retry); render(); };
   }
+  for (const b of $("trip").querySelectorAll("[data-wx-retry]")) {
+    b.onclick = (e) => { e.stopPropagation(); wxState.failed.clear(); wxState.alertsFailed = false; render(); };
+  }
+}
+
+// Leg level: the worst of road reports, weather and pavement sensors.
+function combine(roadLevel, wxLevel, sens) {
+  let lv = null;
+  for (const x of [roadLevel, wxLevel, ...sens.map((s) => s.level)]) if (x) lv = worse(lv || "good", x);
+  return lv;
+}
+
+// Points every mile along a leg, in driving order, for the sensor check.
+function legLinePoints(leg, reverse) {
+  const n = Math.max(1, leg.line.length - 1);
+  return leg.line.map((p, i) => {
+    const mi = (leg.miles * i) / n;
+    return { at: p, mi: reverse ? leg.miles - mi : mi };
+  });
+}
+
+const openLegs = {};   // which legs are expanded, kept across re-renders
+
+// ---------- weather state ----------
+
+const wxState = { grids: new Map(), pending: new Set(), failed: new Set(), alerts: null, alertsPending: false, alertsFailed: false, townPts: {} };
+let wxRenderTimer = null;
+function wxRerender() { clearTimeout(wxRenderTimer); wxRenderTimer = setTimeout(() => { if (!editing) render(); }, 150); }
+
+function wxAlerts() {
+  if (wxState.alerts || wxState.alertsPending || wxState.alertsFailed) return wxState.alerts;
+  wxState.alertsPending = true;
+  activeAlerts().then((a) => { wxState.alerts = a; })
+    .catch(() => { wxState.alertsFailed = true; })
+    .finally(() => { wxState.alertsPending = false; wxRerender(); });
+  return null;
+}
+
+function gridKey(p) { return `${p.office}/${p.x},${p.y}`; }
+
+function weatherFor(leg, alerts, win) {
+  for (const p of leg.points) {
+    const k = gridKey(p);
+    if (wxState.grids.has(k) || wxState.pending.has(k) || wxState.failed.has(k)) continue;
+    wxState.pending.add(k);
+    gridHours(p.office, p.x, p.y)
+      .then((g) => wxState.grids.set(k, g))
+      .catch(() => wxState.failed.add(k))
+      .finally(() => { wxState.pending.delete(k); wxRerender(); });
+  }
+  const r = weatherForLeg(leg, wxState.grids, alerts, win, rules, placeName);
+  r.loading = leg.points.some((p) => wxState.pending.has(gridKey(p))) || wxState.alertsPending;
+  r.failed = leg.points.some((p) => wxState.failed.has(gridKey(p))) || wxState.alertsFailed;
+  return r;
+}
+
+// A town's NWS grid: reuse a leg end point at the town, else look it up once.
+function townPoint(town) {
+  for (const leg of legs.values()) {
+    for (const p of [leg.points[0], leg.points[leg.points.length - 1]]) {
+      if (miles([p.lon, p.lat], [town.lon, town.lat]) < 1) return { ...p, mi: 0 };
+    }
+  }
+  const saved = wxState.townPts[town.id] || JSON.parse(store(`townpt:${town.id}`) || "null");
+  if (saved) return saved;
+  if (!wxState.townPts[town.id + ":pending"]) {
+    wxState.townPts[town.id + ":pending"] = true;
+    nwsPoint(town.lon, town.lat).then((g) => {
+      const p = { mi: 0, lat: town.lat, lon: town.lon, ...g };
+      wxState.townPts[town.id] = p; store(`townpt:${town.id}`, JSON.stringify(p)); wxRerender();
+    }).catch(() => {});
+  }
+  return null;
+}
+
+// "near Ross": the closest town within 15 miles of a check point.
+function placeName(pt) {
+  let best = null, bd = 15;
+  for (const t of Object.values(towns)) {
+    const d = miles([pt.lon, pt.lat], [t.lon, t.lat]);
+    if (d < bd) { bd = d; best = t; }
+  }
+  return best ? best.name : `mile ${Math.round(pt.mi)}`;
 }
 
 // ---------- the edit screen ----------
@@ -340,23 +466,67 @@ function renderEditor() {
   $("reset").onclick = () => { editing.stops = originalStops(route, day); redraw(); };
 }
 
-function legCard(title, sub, rep, i) {
+function legCard(title, sub, level, rep, wx, sens, i, leg, reverse) {
+  const key = leg ? `${leg.id}|${reverse ? "r" : "f"}` : `town|${i}`;
+  const wxLine = wx.loading && !wx.why ? "Checking the forecast…"
+    : wx.failed && !wx.why ? `Forecast couldn't be loaded. <button class="linkish" data-wx-retry>Retry</button>`
+    : esc(wx.why || "");
+  const worstSensor = sens.filter((s) => s.level).sort((a, b) => LEVELS.indexOf(b.level) - LEVELS.indexOf(a.level))[0]
+    || sens.find((s) => s.surface_f != null && s.surface_f <= rules.sensors.cold_surface_f);
   return `
-    <div class="leg">
-      <div class="leg-head" data-open="${i}" role="button" tabindex="0" aria-label="${title.replace(/<[^>]+>/g, "")}, show details">
-        ${badge(rep.level)}
+    <div class="leg${openLegs[key] ? " open" : ""}">
+      <div class="leg-head" data-open="${i}" data-key="${esc(key)}" role="button" tabindex="0" aria-label="${title.replace(/<[^>]+>/g, "")}, show details">
+        ${badge(level)}
         <div class="leg-text"><b>${title}</b><br>
-          <span class="quiet">${sub}</span><br>
-          <span class="reason">${legSummary(rep)}</span></div>
+          <span class="quiet">${sub}</span>
+          <div class="line"><span class="tag">Road now</span> ${legSummary(rep)}</div>
+          <div class="line"><span class="tag">Weather</span> ${wxLine}</div>
+          ${worstSensor ? `<div class="line"><span class="tag">Pavement</span> ${esc(cap(worstSensor.why))} at ${esc(worstSensor.name)}</div>` : ""}
+        </div>
         <span class="chev" aria-hidden="true">›</span>
       </div>
       <div class="leg-body">
-        <h4>Road reports along this leg, in driving order</h4>
+        ${warningList(wx)}
+        <h4>Weather along the road</h4>
+        ${weatherList(wx)}
+        <h4>Road reports, in driving order</h4>
         ${roadsStale ? `<p class="quiet">Out of date. Check ${ND_ROADS}.</p>` : segmentList(rep)}
+        ${sensorList(sens)}
         ${incidentList(rep)}
-        <p class="quiet">Weather along this road: coming in the next step.</p>
       </div>
     </div>`;
+}
+
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+function warningList(wx) {
+  if (!wx.warnings?.length) return "";
+  return '<h4>Weather warnings</h4><ul class="segs">' + wx.warnings.map((a) => `
+    <li>${badge(a.level)}<div><b>${esc(a.event)}</b> near ${esc(a.place)}<br>
+    <span class="quiet">${a.onset ? `from ${when(a.onset)}` : ""}${a.ends ? ` until ${when(a.ends)}` : ""}</span></div></li>`).join("") + "</ul>";
+}
+
+function when(iso) {
+  const d = new Date(iso);
+  const sameDay = dateKey(d) === dateKey(new Date());
+  return (sameDay ? "" : `${DAY_NAMES[DAYS[d.getDay()]]} `) + clock(d.getTime());
+}
+
+function weatherList(wx) {
+  if (!wx.points?.length) return `<p class="quiet">${wx.loading ? "Checking the forecast…" : "No forecast yet."}</p>`;
+  return '<ul class="segs">' + wx.points.map((p) => p.missing
+    ? `<li><span class="badge lv-none">–</span><div>Mile ${Math.round(p.pt.mi)}: ${wx.loading ? "loading…" : "no forecast"}</div></li>`
+    : `<li>${badge(p.level)}<div><b>Mile ${Math.round(p.pt.mi)}, near ${esc(p.place)}</b><br>
+       <span class="quiet">${p.lo === p.hi ? p.lo : `${p.lo}–${p.hi}`}°F · gusts to ${p.gust} mph${p.snow >= 0.1 ? ` · ${p.snow} in of snow` : ""}${p.pop >= 20 ? ` · ${p.pop}% chance of precip` : ""}</span>
+       ${p.why ? `<br>${esc(cap(p.why))}, ${p.from === p.to ? `around ${clock(p.from)}` : `${clock(p.from)}–${clock(p.to + 3600000)}`}` : ""}</div></li>`).join("") + "</ul>";
+}
+
+function sensorList(sens) {
+  if (!sens.length) return "";
+  return '<h4>Pavement sensors (right now)</h4><ul class="segs">' + sens.map((s) => `
+    <li>${s.level ? badge(s.level) : '<span class="badge lv-none">ℹ</span>'}
+    <div><b>${esc(s.name)}</b> on ${esc(s.road)}<br>
+    <span class="quiet">${esc(cap(s.why))}${s.air_f != null ? ` · air ${Math.round(s.air_f)}°F` : ""} · ${age(s.reported)}</span></div></li>`).join("") + "</ul>";
 }
 
 function renderFreshness() {

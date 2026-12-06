@@ -11,10 +11,46 @@
     "softer_note": "A bad condition that only covers patches, spots or the passing lane counts as caution."
   },
 
+  "weather": {
+    "note": "Forecast rules, checked for every hour of the driving window at every check point. Precipitation only counts when its chance is at least min_precip_chance (or NWS calls it likely).",
+    "min_precip_chance": 40,
+    "blowing_snow_gust_mph": 45,
+    "gust_caution_mph": 35,
+    "snow_rain_temp_f": 34,
+    "alerts": {
+      "Blizzard Warning": "dontgo",
+      "Winter Storm Warning": "bad",
+      "Ice Storm Warning": "bad",
+      "High Wind Warning": "bad",
+      "Extreme Cold Warning": "caution",
+      "Winter Weather Advisory": "caution",
+      "Wind Advisory": "caution",
+      "Dense Fog Advisory": "caution",
+      "Freezing Fog Advisory": "caution",
+      "Cold Weather Advisory": "caution",
+      "Wind Chill Warning": "caution",
+      "Wind Chill Advisory": "caution",
+      "Blowing Dust Advisory": "caution",
+      "Winter Storm Watch": "caution",
+      "Blizzard Watch": "caution",
+      "High Wind Watch": "caution"
+    }
+  },
+
+  "sensors": {
+    "note": "NDDOT pavement sensors within near_leg_miles of a leg, used only when checking today.",
+    "near_leg_miles": 2,
+    "cold_surface_f": 32,
+    "low_grip": 0.6,
+    "very_low_grip": 0.4
+  },
+
   "match": {
     "near_leg_miles": 0.5,
     "min_overlap_named_miles": 1.0,
     "min_overlap_unnamed_miles": 3.0,
+    "min_share": 0.25,
+    "long_overlap_miles": 4.0,
     "in_town_radius_miles": 5
   },
 

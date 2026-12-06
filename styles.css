@@ -103,3 +103,11 @@ input[type="search"] {
 .match { font: inherit; font-size: .92rem; color: var(--text); background: var(--bg); border: 1px solid var(--accent);
   border-radius: 2rem; padding: .35rem .8rem; cursor: pointer; }
 .ed-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1.1rem 0 .6rem; }
+
+.line { font-size: .92rem; margin-top: .3rem; }
+.tag { color: var(--quiet); font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; margin-right: .3rem; }
+
+.dark-note {
+  margin: -.4rem 0 1rem; padding: .45rem .7rem; font-size: .88rem; color: #c9cfe0;
+  background: #1a1f2e; border: 1px solid #2c3550; border-radius: .5rem;
+}
