@@ -1,0 +1,158 @@
+// Matching NDDOT road reports to legs, and rating them.
+// Pure functions: no page access, so they can be tested on their own.
+
+export const LEVELS = ["good", "caution", "bad", "dontgo"];
+export const worse = (a, b) => (LEVELS.indexOf(a) >= LEVELS.indexOf(b) ? a : b);
+
+// ---------- geometry ----------
+
+export function miles(a, b) {
+  const r = Math.PI / 180;
+  const dLat = (b[1] - a[1]) * r, dLon = (b[0] - a[0]) * r;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[1] * r) * Math.cos(b[1] * r) * Math.sin(dLon / 2) ** 2;
+  return 3958.8 * 2 * Math.asin(Math.sqrt(h));
+}
+
+// Points every `step` miles along a line (ends included).
+function densify(line, step) {
+  const out = [line[0]];
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1], b = line[i];
+    const n = Math.max(1, Math.round(miles(a, b) / step));
+    for (let k = 1; k <= n; k++) out.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]);
+  }
+  return out;
+}
+
+const CELL = 0.05;
+const cellKey = (p) => `${Math.floor(p[0] / CELL)},${Math.floor(p[1] / CELL)}`;
+
+// An index of a leg's line so "how close is this point to the leg" is fast.
+function legIndex(leg) {
+  const cells = new Map();
+  const pts = densify(leg.line, 0.5);
+  let mi = 0;
+  pts.forEach((p, i) => {
+    if (i) mi += miles(pts[i - 1], p);
+    const k = cellKey(p);
+    if (!cells.has(k)) cells.set(k, []);
+    cells.get(k).push({ p, mi });
+  });
+  return cells;
+}
+
+function nearest(cells, p) {
+  const cx = Math.floor(p[0] / CELL), cy = Math.floor(p[1] / CELL);
+  let best = { d: Infinity, mi: 0 };
+  for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+    for (const q of cells.get(`${cx + dx},${cy + dy}`) || []) {
+      const d = miles(p, q.p);
+      if (d < best.d) best = { d, mi: q.mi };
+    }
+  }
+  return best;
+}
+
+// ---------- road names ----------
+
+// "US 52 Business", "US 52B", "ND 200 ALT", "ND 200A" -> "US 52", "ND 200"
+export function roadBase(name) {
+  const m = /^(I|US|ND|MT|CR)[\s-]*(\d+)/i.exec((name || "").trim());
+  return m ? `${m[1].toUpperCase()} ${m[2]}` : null;
+}
+
+// ---------- rating ----------
+
+export function rateSegment(seg, rules) {
+  const r = rules.road;
+  const text = [seg.condition, seg.condition2, seg.visibility, seg.precip, seg.comment]
+    .filter(Boolean).join(" ").toLowerCase();
+  const has = (words) => words.some((w) => text.includes(w));
+  let level = "good";
+  if (has(r.dontgo)) level = "dontgo";
+  else if (has(r.bad)) level = "bad";
+  else if (has(r.caution)) level = "caution";
+  const extent = (seg.extent || "").toLowerCase();
+  if (level === "bad" && r.softer_if_extent.some((w) => extent.includes(w))) level = "caution";
+  return level;
+}
+
+// ---------- matching ----------
+
+// NDDOT lists each direction of a road separately with the same mileposts.
+// Mileposts (not place names, which repeat) identify the stretch.
+function segKey(seg) {
+  const mp = (seg.mp || []).map((x) => Math.round(x * 10) / 10).sort((a, b) => a - b).join("-");
+  return `${roadBase(seg.road) || seg.road}|${mp}|${[seg.from, seg.to].sort().join("|")}`;
+}
+
+// All road reports, closures and incidents along one leg, in driving order.
+// `reverse` = the leg is driven from its "to" end.
+export function reportsForLeg(leg, roads, rules, reverse = false) {
+  const m = rules.match;
+  const cells = legIndex(leg);
+  const legBases = new Set(leg.roads.map(roadBase).filter(Boolean));
+  const total = leg.miles;
+  const found = new Map();
+
+  const check = (seg, closed) => {
+    const pts = seg.line.filter((l) => l.length).flatMap((l) => densify(l, 0.5));
+    let hits = 0, lo = Infinity, hi = -Infinity;
+    for (const p of pts) {
+      const n = nearest(cells, p);
+      if (n.d <= m.near_leg_miles) { hits++; lo = Math.min(lo, n.mi); hi = Math.max(hi, n.mi); }
+    }
+    // how far the report runs alongside the leg: a road that only crosses
+    // the leg (or meets it in town) covers a short span, so it doesn't count
+    const overlap = hits ? Math.min(hits * 0.5, hi - lo) : 0;
+    const named = legBases.has(roadBase(seg.road));
+    if (!(named ? overlap >= m.min_overlap_named_miles : overlap >= m.min_overlap_unnamed_miles)) return;
+
+    const level = closed ? "dontgo" : rateSegment(seg, rules);
+    // NDDOT lists each direction separately; keep one entry, the worse one
+    const key = segKey(seg);
+    const prev = found.get(key);
+    if (prev && LEVELS.indexOf(prev.level) >= LEVELS.indexOf(level)) return;
+    const from = reverse ? total - hi : lo, to = reverse ? total - lo : hi;
+    found.set(key, { ...seg, level, closed, startMi: from, endMi: to, coverMi: Math.min(overlap, hi - lo + 0.5) });
+  };
+  for (const s of roads.closed) check(s, true);
+  for (const s of roads.roads) check(s, false);
+
+  const segments = [...found.values()].sort((a, b) => a.startMi - b.startMi);
+
+  const incidents = [];
+  for (const a of roads.alerts) {
+    const n = nearest(cells, [a.lon, a.lat]);
+    if (n.d <= 1) incidents.push({ ...a, atMi: reverse ? total - n.mi : n.mi });
+  }
+
+  // how much of the leg has any report at all
+  const covered = new Array(Math.ceil(total) + 1).fill(false);
+  for (const s of segments) for (let i = Math.floor(s.startMi); i <= Math.ceil(s.endMi) && i < covered.length; i++) covered[i] = true;
+  const coverage = covered.filter(Boolean).length / covered.length;
+
+  let level = segments.length ? "good" : null;
+  for (const s of segments) level = worse(level, s.level);
+  return { segments, incidents, coverage, level };
+}
+
+// Road reports around a town, for in-town days.
+export function reportsNearTown(town, roads, rules) {
+  const r = rules.match.in_town_radius_miles;
+  const near = (seg) => seg.line.some((l) => l.some((p) => miles(p, [town.lon, town.lat]) <= r));
+  const found = new Map();
+  for (const [list, closed] of [[roads.closed, true], [roads.roads, false]]) {
+    for (const seg of list) {
+      if (!near(seg)) continue;
+      const level = closed ? "dontgo" : rateSegment(seg, rules);
+      const key = segKey(seg);
+      const prev = found.get(key);
+      if (!prev || LEVELS.indexOf(level) > LEVELS.indexOf(prev.level)) found.set(key, { ...seg, level, closed });
+    }
+  }
+  const segments = [...found.values()];
+  let level = segments.length ? "good" : null;
+  for (const s of segments) level = worse(level, s.level);
+  return { segments, incidents: [], coverage: 1, level };
+}

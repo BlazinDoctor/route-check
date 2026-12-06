@@ -1,0 +1,22 @@
+{
+  "note": "How road reports and weather turn into a level. Starting values, meant to be tuned after comparing with real drives. Words are matched anywhere in the report, ignoring case. Levels: good, caution, bad, dontgo.",
+
+  "speed_mph": 65,
+
+  "road": {
+    "dontgo": ["closed", "no travel", "impassable", "blocked"],
+    "bad": ["ice", "snow covered", "packed snow", "drift", "near zero"],
+    "caution": ["frost", "slush", "slippery", "partly", "patches", "spots", "blowing", "reduced visibility", "scattered"],
+    "softer_if_extent": ["patches", "spots", "isolated", "partly", "scattered", "passing lane"],
+    "softer_note": "A bad condition that only covers patches, spots or the passing lane counts as caution."
+  },
+
+  "match": {
+    "near_leg_miles": 0.5,
+    "min_overlap_named_miles": 1.0,
+    "min_overlap_unnamed_miles": 3.0,
+    "in_town_radius_miles": 5
+  },
+
+  "stale_minutes": 120
+}
