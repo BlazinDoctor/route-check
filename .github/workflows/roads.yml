@@ -49,7 +49,7 @@ jobs:
         run: |
           flag=""
           if [ "${{ github.event_name }}" = "schedule" ]; then flag="--schedule"; fi
-          result=$(python tools/fetch_roads.py --out data/roads-now.json --previous /tmp/previous.json $flag)
+          result=$(python tools/fetch_roads.py --out data/roads-now.json --previous /tmp/previous.json --trigger "${{ github.event_name }}" $flag)
           echo "$result"
           case "$result" in SKIPPED*) echo "deploy=no" >> "$GITHUB_OUTPUT";; *) echo "deploy=yes" >> "$GITHUB_OUTPUT";; esac
 

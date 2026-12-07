@@ -280,6 +280,7 @@ def main():
     ap.add_argument("--legs", help="only keep reports near these legs (off: keep the whole state, so stops added on the phone have reports too)")
     ap.add_argument("--schedule", action="store_true")
     ap.add_argument("--now", help="pretend UTC time, for testing (ISO)")
+    ap.add_argument("--trigger", default="", help="what started this run: push (a publish), workflow_dispatch (the timer), schedule")
     args = ap.parse_args()
 
     now = parse_iso(args.now) if args.now else datetime.now(timezone.utc)
@@ -314,6 +315,7 @@ def main():
             raw[name] = download(name)
 
     data = build(raw, load_route_points(args.legs) if args.legs else None, now)
+    data["trigger"] = args.trigger
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     with open(args.out, "w", encoding="utf-8") as f:
         json.dump(data, f, separators=(",", ":"))

@@ -1211,7 +1211,9 @@ function renderFreshness() {
   roadsStale = min > rules.stale_minutes;
   $("fresh").innerHTML = roadsStale
     ? `<span class="warn">⚠ Road reports are ${age(roads.fetched_at)}. The update job hasn't run in over 2 hours, so they aren't shown.</span> Check ${ND_ROADS}.`
-    : `Road data downloaded ${age(roads.fetched_at).replace(" old", " ago").replace("just now ago", "just now")}`;
+    : `Road data downloaded ${age(roads.fetched_at).replace(" old", " ago").replace("just now ago", "just now")}`
+      // an extra download that came with an app update, not the 15-minute timer
+      + (roads.trigger === "push" ? ` <span class="quiet">(extra update: app was just updated)</span>` : "");
 }
 
 // ---------- backup ----------
