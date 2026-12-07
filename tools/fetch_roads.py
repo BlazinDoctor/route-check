@@ -15,7 +15,7 @@ Usage:
   --previous    the last published file (the job fetches it from the live site)
   --source-dir  read the five NDDOT files from a folder instead of downloading
                 (for testing)
-  --schedule    a scheduled run: do nothing outside 5 a.m.-10 p.m. Central
+  --schedule    a scheduled run: do nothing outside FIRST_HOUR-LAST_HOUR Central (now all day)
 
 Exit code 0 and prints one of: UPDATED, REUSED, SKIPPED.
 Standard library only.
@@ -34,7 +34,7 @@ BASE_URL = "https://travelfiles.dot.nd.gov/geojson_nc/"
 FILES = ["roads", "closed", "alerts", "cameras", "ess"]
 USER_AGENT = "route-check (github.com/BlazinDoctor/route-check)"
 MIN_GAP = timedelta(minutes=5)          # NDDOT rule: no more than 1 download / 5 min
-FIRST_HOUR, LAST_HOUR = 5, 22           # NDDOT updates reports 5 a.m.-10 p.m. Central
+FIRST_HOUR, LAST_HOUR = 0, 24           # all day: NDDOT edits reports from ~3 a.m. Central (plow crews), 3-7 a.m. busiest
 NEAR_ROUTE_MILES = 3.0                  # keep road segments this close to a leg point
 MIN_POINT_GAP_MILES = 0.25              # thin road lines: drop vertices closer than this
 

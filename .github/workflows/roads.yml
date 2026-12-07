@@ -1,9 +1,9 @@
 # Downloads NDDOT road files, trims them to data/roads-now.json and publishes
 # the site to GitHub Pages. The phone app reads only the published copy.
 #
-# Schedule: every 15 minutes. GitHub cron is UTC, so this window is wide enough
-# for both CST and CDT; fetch_roads.py --schedule skips anything outside
-# 5 a.m.-10 p.m. Central. NDDOT allows at most one download per 5 minutes;
+# Schedule: every 15 minutes, all day. NDDOT crews edit reports from about
+# 3 a.m. Central, busiest 3-7 a.m. (The :07/:22/:37/:52 minutes just avoid the
+# top of the hour, when GitHub's timers are busiest.) NDDOT allows at most one download per 5 minutes;
 # fetch_roads.py reuses the last file if it is younger than that.
 #
 # The data file is not committed (that would add ~70 commits a day). Each run
@@ -13,7 +13,7 @@ name: Road data
 
 on:
   schedule:
-    - cron: "7,22,37,52 10-23,0-4 * * *"
+    - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
   push:
     branches: [main]

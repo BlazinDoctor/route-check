@@ -256,18 +256,20 @@ function ensureLeg(a, b) {
 
 let editing = null;   // { stops: [...] } while the edit screen is open
 
-// A small notice at the top while it's dark at the hub.
+// A small notice at the top while it's dark at the hub: from dusk (civil, sun
+// 6 degrees down) until first light the next morning.
 function renderDark(hub) {
   const now = Date.now();
   const today = sunTimes(new Date(), hub.lat, hub.lon);
   const el = $("dark");
-  if (!today.rise || (now >= today.rise && now < today.set)) { el.hidden = true; return; }
+  if (!today.light || (now >= today.light && now < today.dark)) { el.hidden = true; return; }
   const t = (ms) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-  if (now < today.rise) {
-    el.textContent = `☾ Dark out in ${hub.name} until sunrise at ${t(today.rise)}.`;
+  if (now < today.light) {
+    el.textContent = `☾ Dark out in ${hub.name} until first light at ${t(today.light)} (sunrise ${t(today.rise)}).`;
   } else {
     const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1);
-    el.textContent = `☾ Dark out in ${hub.name} since sunset at ${t(today.set)}. Sunrise tomorrow ${t(sunTimes(tomorrow, hub.lat, hub.lon).rise)}.`;
+    const tm = sunTimes(tomorrow, hub.lat, hub.lon);
+    el.textContent = `☾ Dark out in ${hub.name} since dusk at ${t(today.dark)}. First light tomorrow ${t(tm.light)} (sunrise ${t(tm.rise)}).`;
   }
   el.hidden = false;
 }
