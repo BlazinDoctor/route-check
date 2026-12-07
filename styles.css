@@ -205,3 +205,5 @@ details summary { cursor: pointer; color: var(--accent); margin-top: .3rem; }
 .time-row { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: .5rem; }
 .time-row label { display: flex; flex-direction: column; gap: .2rem; font-size: .8rem; color: var(--quiet); }
 .time-row input { font: inherit; font-size: .95rem; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: .4rem; padding: .35rem .4rem; color-scheme: dark; }
+.update-bar { margin: .2rem 0 .6rem; padding: .45rem .7rem; font-size: .88rem; border: 1px solid var(--accent); border-radius: .5rem; background: #16202e; }
+.update-bar[hidden] { display: none; }

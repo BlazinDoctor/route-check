@@ -72,10 +72,11 @@ function wxWords(list) {
 }
 
 // One grid's forecast as a compact list of hours (next 3 days).
-export async function gridHours(office, x, y) {
+// `fresh`: skip the saved copies and ask NWS again (the 15-minute refresh).
+export async function gridHours(office, x, y, fresh = false) {
   const key = `wx:${office}/${x},${y}`;
-  if (memo.has(key)) return memo.get(key);
-  const cached = cacheGet(key);
+  if (!fresh && memo.has(key)) return memo.get(key);
+  const cached = fresh ? null : cacheGet(key);
   if (cached) { memo.set(key, Promise.resolve(cached)); return cached; }
 
   const p = getJSON(`${API}/gridpoints/${office}/${x},${y}`).then((j) => {
@@ -112,10 +113,10 @@ export async function gridHours(office, x, y) {
   return p;
 }
 
-export async function activeAlerts() {
+export async function activeAlerts(fresh = false) {
   const key = "wx:alerts";
-  if (memo.has(key)) return memo.get(key);
-  const cached = cacheGet(key);
+  if (!fresh && memo.has(key)) return memo.get(key);
+  const cached = fresh ? null : cacheGet(key);
   if (cached) return cached;
   const p = getJSON(`${API}/alerts/active?area=ND,MT`).then((j) => {
     const list = j.features.map((a) => {

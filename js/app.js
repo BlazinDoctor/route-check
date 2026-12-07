@@ -387,7 +387,15 @@ function renderWeekMiles(route) {
     : `<b>Week: ${unknown ? "at least " : ""}${Math.round(total)} mi</b> · ${parts.join(" · ")}`;
 }
 
+// Every redraw keeps the page where it was scrolled, so updates arriving in the
+// background never jump the screen.
 function render() {
+  const y = window.scrollY;
+  renderPage();
+  if (Math.abs(window.scrollY - y) > 1) window.scrollTo(0, y);
+}
+
+function renderPage() {
   const routeNow = routes.find((r) => r.id === $("route").value);
   if (routeNow) renderWeekMiles(routeNow);
   if (sheetEditing || editing) { $("home-drive").hidden = true; }
@@ -1398,8 +1406,39 @@ async function start() {
   renderTimesList();
   renderPickers();
   render();
-  // refresh road reports every 5 minutes while the page is open
-  setInterval(async () => { await loadRoads(); render(); }, 5 * 60000);
+  // soft updates: new road data, fresh weather, and a note when a newer app is live
+  setInterval(checkForNews, 60000);
+  setInterval(refreshWeather, 15 * 60000);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible") return;
+    checkForNews();
+    if (Date.now() - lastWeather > 15 * 60000) refreshWeather();
+  });
+}
+
+// ---------- soft updates (no reload, no jumping) ----------
+const APP_VERSION = "?v=dev".slice(3);     // the commit, stamped on publish
+let lastWeather = Date.now();
+
+// data/status.json is a few bytes: when the road data was downloaded and which
+// app version is live. Only when the road data changed is the big file fetched.
+async function checkForNews() {
+  let st;
+  try { st = await (await fetch("data/status.json", { cache: "no-store" })).json(); } catch { return; }
+  if (st.fetched_at && st.fetched_at !== roads?.fetched_at) { await loadRoads(); render(); }
+  if (st.app && APP_VERSION !== "dev" && st.app !== APP_VERSION) $("update-bar").hidden = false;
+}
+
+// Ask NWS again for every forecast on screen; the old ones stay up until the new ones land.
+function refreshWeather() {
+  lastWeather = Date.now();
+  wxState.failed.clear();
+  wxState.alertsFailed = false;
+  activeAlerts(true).then((a) => { wxState.alerts = a; wxRerender(); }).catch(() => {});
+  for (const k of [...wxState.grids.keys()]) {
+    const [office, xy] = k.split("/"); const [x, y] = xy.split(",");
+    gridHours(office, +x, +y, true).then((g) => { wxState.grids.set(k, g); wxRerender(); }).catch(() => {});
+  }
 }
 
 // ---------- working without signal ----------
