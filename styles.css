@@ -148,3 +148,8 @@ textarea {
 .sheet-note { margin: 0 0 .6rem; padding: .55rem .7rem; border: 1px solid var(--border); border-radius: .5rem; }
 .sheet-note .btn.small { display: inline-block; margin: .2rem 0 .2rem .4rem; text-decoration: none; }
 .day-note { font-size: .92rem; margin-top: .3rem; }
+input[type="text"] {
+  width: 100%; font: inherit; color: var(--text); background: var(--bg);
+  border: 1px solid var(--border); border-radius: .5rem; padding: .55rem .6rem;
+}
+.linkish.danger { color: var(--bad); margin-top: .6rem; }

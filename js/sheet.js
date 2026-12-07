@@ -83,9 +83,16 @@ function editDistance(a, b, max) {
   return prev[b.length];
 }
 
+// Words a note tends to start with: "Minot - be there by 5" is a note, not a store.
+const NOTE_START = /^(be|take|if|call|ask|don'?t|do|no|not|only|use|go|park|leave|drop|pick|check|need|needs|must|watch|avoid|closed|open|ring|knock|text|skip|push|get|bring|try|make|before|after|by|until|around|every|note|fyi|heads)\b/i;
+const looksLikeNote = (t) => /^[a-z]/.test(t) || NOTE_START.test(t);
+
+// "Route 3168", "#3168", "3168", "Route 3168 - Bismarck", "3168 Bismarck"
+const ROUTE_LINE = /^(?:route\s*)?#?\s*(\d{3,6})\b\s*[-–—:]?\s*(.*)$/i;
+
 export function parseSheet(text, towns, prefer = []) {
   const findTown = makeTownFinder(towns, prefer);
-  const out = { days: {}, notes: [], map: null, storeList: [], unknown: [], guessed: [] };
+  const out = { days: {}, notes: [], map: null, storeList: [], unknown: [], guessed: [], routeId: null, hub: null };
   let day = null;
 
   const dayData = (d) => (out.days[d] ||= { towns: [], map: null, notes: [] });
@@ -93,8 +100,15 @@ export function parseSheet(text, towns, prefer = []) {
     const dd = dayData(d);
     let t = dd.towns.find((x) => x.id === town.id);
     if (!t) { t = { id: town.id, name: town.name, stores: [] }; dd.towns.push(t); }
-    if (store && !t.stores.some((s) => norm(s.name) === norm(store))) t.stores.push({ name: store, note: note || "" });
+    if (!store) return;
+    const same = t.stores.find((s) => norm(s.name) === norm(store));
+    if (!same) t.stores.push({ name: store, note: note || "" });
+    else if (note && !same.note.includes(note)) same.note = same.note ? `${same.note}; ${note}` : note;   // listed twice: keep both notes
   };
+  const noteGuess = (town) => {
+    if (town?.guessedFrom && !out.guessed.some((g) => g.from === town.guessedFrom)) out.guessed.push({ from: town.guessedFrom, to: town.name });
+  };
+  const setHub = (town) => { if (town && !out.hub) { out.hub = { id: town.id, name: town.name }; noteGuess(town); } };
 
   for (const raw of text.split(/\r?\n/)) {
     const line = clean(raw);
@@ -103,18 +117,45 @@ export function parseSheet(text, towns, prefer = []) {
     const d = dayOf(line);
     if (d) { day = d; dayData(d); continue; }
 
+    // route number and home city, before the first day
+    if (!day && !out.routeId) {
+      const r = ROUTE_LINE.exec(line);
+      if (r) {
+        out.routeId = r[1];
+        if (r[2]) setHub(findTown(r[2].replace(/^(hub|out of|from)\s+/i, "")));
+        continue;
+      }
+    }
+
     const url = /https?:\/\/\S+/.exec(line);
     if (url) {
       if (day) dayData(day).map = url[0]; else out.map = url[0];
-      const rest = line.replace(url[0], "").trim();
-      if (!rest) continue;
+      if (!line.replace(url[0], "").trim()) continue;
     }
 
-    // "Town - Store" / "Town: Store" / "Town – Store – note"
-    const parts = line.split(/\s+[-–—:]\s+|\s*[–—]\s*|\s*:\s+/).map((p) => p.trim()).filter(Boolean);
-    const town = parts.length >= 2 ? findTown(parts[0]) : findTown(line);
-    if (town?.guessedFrom && !out.guessed.some((g) => g.from === town.guessedFrom)) out.guessed.push({ from: town.guessedFrom, to: town.name });
-    if (town && parts.length >= 2) {
+    // "Town - Store" / "Town: Store" / "Town - Store - note". A dash only splits
+    // with spaces around it, so "Hy-Vee" stays whole; "Bismarck-Costco" (no
+    // spaces) still splits when the left side is a town.
+    let parts = line.split(/\s+[-–—]\s+|\s*:\s+/).map((p) => p.trim()).filter(Boolean);
+    if (parts.length < 2) {
+      const m = /^(.+?)\s*[-–—]\s*(.+)$/.exec(line);
+      if (m && findTown(m[1]) && !findTown(m[1]).guessedFrom) parts = [m[1], m[2]];
+    }
+    let town = findTown(parts.length >= 2 ? parts[0] : line);
+
+    // No dash, but the line starts with a town: "Minot High School", "Stanley Hy-Vee".
+    // The stop is in that town and keeps the whole line as its name.
+    if (!town && parts.length < 2) {
+      const words = line.split(" ");
+      for (let n = Math.min(4, words.length - 1); n >= 1 && !town; n--) {
+        const t = findTown(words.slice(0, n).join(" "));
+        const rest = words.slice(n).join(" ");
+        if (t && !t.guessedFrom && !looksLikeNote(rest)) town = t, parts = [t.name, line];
+      }
+    }
+
+    if (town && parts.length >= 2 && !looksLikeNote(parts[1])) {
+      noteGuess(town);
       const store = parts[1], note = parts.slice(2).join(" - ");
       if (day) addStop(day, town, store, note);
       else if (!out.storeList.some((s) => s.town === town.id && norm(s.store) === norm(store))) {
@@ -122,11 +163,37 @@ export function parseSheet(text, towns, prefer = []) {
       }
       continue;
     }
-    if (town && parts.length < 2 && day) { addStop(day, town, null); continue; }   // a bare town name
+    if (town && parts.length < 2) {                 // a town name on its own line
+      noteGuess(town);
+      if (day) addStop(day, town, null); else setHub(town);
+      continue;
+    }
 
-    // anything else is a note; flag "Something - Something" lines whose town we didn't know
-    if (parts.length >= 2 && !town) out.unknown.push(line);
+    // anything else is a note. Warn only about lines shaped like "Name - Store"
+    // whose name isn't a town we know (likely a misspelled town).
+    const first = parts[0] || "";
+    if (parts.length >= 2 && !town && !looksLikeNote(parts[1]) && /^[A-Z]/.test(first) && first.split(" ").length <= 3) {
+      out.unknown.push(line);
+    }
     if (day) dayData(day).notes.push(line); else out.notes.push(line);
   }
   return out;
+}
+
+// Each day's towns in order, minus the hub: what the app uses as that day's stops.
+export function stopsFromSheet(sheet, hubId) {
+  const trips = {};
+  for (const [d, dd] of Object.entries(sheet.days)) {
+    const stops = dd.towns.map((t) => t.id).filter((id) => id !== hubId);
+    trips[d] = stops.length ? [hubId, ...stops, hubId] : [hubId];
+  }
+  return trips;
+}
+
+// The likely hub when the sheet doesn't say: the town that starts the most days.
+export function guessHub(sheet) {
+  const count = {};
+  for (const dd of Object.values(sheet.days)) if (dd.towns[0]) count[dd.towns[0].id] = (count[dd.towns[0].id] || 0) + 1;
+  const best = Object.entries(count).sort((a, b) => b[1] - a[1])[0];
+  return best ? best[0] : null;
 }

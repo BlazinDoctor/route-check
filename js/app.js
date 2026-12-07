@@ -1,7 +1,7 @@
 import { reportsForLeg, reportsNearTown, roadBase, sensorsNear, camerasForLeg, camerasNearTown, miles, LEVELS, worse } from "./roads.js?v=dev";
 import { gridHours, activeAlerts, weatherForLeg, windowFor, clock } from "./weather.js?v=dev";
 import { sunTimes } from "./sun.js?v=dev";
-import { parseSheet } from "./sheet.js?v=dev";
+import { parseSheet, stopsFromSheet, guessHub } from "./sheet.js?v=dev";
 import { buildLeg, savedBuiltLegs, nwsPoint } from "./legbuild.js?v=dev";
 
 const DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
@@ -87,12 +87,13 @@ function renderPickers() {
   for (const r of routes) (byHub[r.hub] ||= []).push(r);
   sel.innerHTML = Object.entries(byHub).map(([hub, list]) =>
     `<optgroup label="${esc(towns[hub].name)}">` +
-    list.map((r) => `<option value="${r.id}">${r.id} · ${esc(towns[hub].name)}</option>`).join("") +
+    list.map((r) => `<option value="${r.id}">${r.id} · ${esc(towns[hub].name)}${r.custom ? " (added on phone)" : ""}</option>`).join("") +
     "</optgroup>").join("");
   const saved = store("route");
   sel.value = routes.some((r) => r.id === saved) ? saved : routes[0].id;
   sel.onchange = () => { editing = null; sheetEditing = null; store("route", sel.value); renderDays(); render(); };
-  $("sheet-btn").onclick = openSheet;
+  $("sheet-btn").onclick = () => openSheet(false);
+  $("new-route-btn").onclick = () => openSheet(true);
   renderDays();
 }
 
@@ -468,18 +469,44 @@ function placeName(pt) {
 }
 
 // ---------- the route sheet screen ----------
+// Paste a driver's sheet. A route number at the top ("Route 3168", "3168") picks
+// the route; a new number creates the route on this phone. A town on its own
+// line at the top (or after the number) is the home city; otherwise the town
+// most days start from.
 
-let sheetEditing = null;   // { text } while the route sheet screen is open
+let sheetEditing = null;   // { text, routeId, hub } while the route sheet screen is open
 
-function sheetPreview(route, text) {
+function loadRoutesOnPhone() { try { return JSON.parse(store("myRoutes") || "[]"); } catch { return []; } }
+
+// Works out which route a sheet goes to and where it's based.
+function sheetTarget(text, fallbackId) {
+  const cur = routes.find((r) => r.id === fallbackId);
+  const r = parseSheet(text, towns, cur ? routeTownIds(cur) : []);
+  const id = (sheetEditing.routeId || r.routeId || fallbackId || "").trim();
+  const existing = routes.find((x) => x.id === id);
+  const hub = existing && !existing.custom ? existing.hub
+    : sheetEditing.hub || r.hub?.id || existing?.hub || guessHub(r);
+  return { r, id, existing, hub };
+}
+
+function sheetPreview(text) {
   if (!text.trim()) return '<p class="quiet">Nothing pasted yet.</p>';
-  const r = parseSheet(text, towns, routeTownIds(route));
+  const { r, id, existing, hub } = sheetTarget(text, sheetEditing.fallback);
   const order = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"].filter((d) => r.days[d]);
-  if (!order.length) return '<p class="warn">No day names found. Put "Monday", "Tuesday"… on their own line above each day\'s stores.</p>';
-  let h = order.map((d) => {
+  let h = "";
+  if (!id) h += '<p class="warn">Type the route number above, or put it on the first line of the sheet (“Route 1234”).</p>';
+  else if (existing) h += `<p>Goes to route <b>${esc(id)}</b>, based in <b>${esc(towns[existing.hub].name)}</b>.</p>`;
+  else h += `<p>Makes a <b>new route ${esc(id)}</b> on this phone, based in <b>${hub ? esc(towns[hub].name) : "?"}</b>.</p>`;
+  if (!existing && id) {
+    const choices = [...new Set([hub, r.hub?.id, ...order.flatMap((d) => r.days[d].towns.map((t) => t.id)), ...routes.map((x) => x.hub)].filter(Boolean))];
+    h += `<label class="field" for="sheet-hub">Home city (where each day starts and ends)</label>
+      <select id="sheet-hub">${choices.map((c) => `<option value="${c}"${c === hub ? " selected" : ""}>${esc(towns[c].name)}</option>`).join("")}</select>`;
+  }
+  if (!order.length) return h + '<p class="warn">No day names found. Put "Monday", "Tuesday"… on their own line above each day\'s stores.</p>';
+  h += order.map((d) => {
     const dd = r.days[d];
     return `<div class="pv-day"><b>${DAY_NAMES[d]}</b>${dd.map || r.map ? ' <span class="quiet">· map link ✓</span>' : ""}<br>
-      ${dd.towns.length ? dd.towns.map((t) => `${esc(t.name)}${t.stores.length ? ` <span class="quiet">(${t.stores.map((s) => esc(s.name)).join(", ")})</span>` : ""}`).join(" → ") : '<span class="quiet">no stops</span>'}
+      ${dd.towns.length ? dd.towns.map((t) => `${esc(t.name)}${t.stores.length ? ` <span class="quiet">(${t.stores.map((s) => esc(s.name) + (s.note ? `: ${esc(s.note)}` : "")).join(", ")})</span>` : ""}`).join(" → ") : '<span class="quiet">no stops</span>'}
       ${dd.notes.map((n) => `<div class="quiet">• ${esc(n)}</div>`).join("")}</div>`;
   }).join("");
   if (r.notes.length) h += `<div class="pv-day"><b>Notes for every day</b>${r.notes.map((n) => `<div class="quiet">• ${esc(n)}</div>`).join("")}</div>`;
@@ -490,48 +517,82 @@ function sheetPreview(route, text) {
 }
 
 function renderSheetEditor() {
-  const route = routes.find((r) => r.id === $("route").value);
-  const saved = loadObj("sheets")[route.id];
-  const valid = saved && (saved.keep || saved.week === weekKey(new Date()));
+  const cur = routes.find((r) => r.id === $("route").value);
+  const saved = cur && loadObj("sheets")[cur.id];
+  const valid = !sheetEditing.isNew && saved && (saved.keep || saved.week === weekKey(new Date()));
   $("trip").innerHTML = `
-    <h3 class="ed-title">Route sheet for ${route.id}</h3>
-    <p class="quiet">Paste the week's list from the driver, as text or from a scanned sheet. Put each day's name on its own line, then one “Town - Store” per line. Links become that day's map, other lines become notes.</p>
-    <textarea id="sheet-text" rows="12" placeholder="Monday&#10;Bismarck - Costco&#10;Hazen - DG 20606&#10;Be in Beulah by 2">${esc(sheetEditing.text)}</textarea>
+    <h3 class="ed-title">${sheetEditing.isNew ? "New route" : `Route sheet for ${esc(cur.id)}`}</h3>
+    <p class="quiet">Paste the driver's list, as text or from a scanned sheet. Optional first lines: the route number and the home city. Then each day's name on its own line, and one “Town - Store” per line. Links become that day's map; other lines become notes.</p>
+    <label class="field" for="sheet-route">Route number</label>
+    <input id="sheet-route" type="text" inputmode="numeric" placeholder="${sheetEditing.fallback ? `${esc(sheetEditing.fallback)} (or the number on the sheet)` : "from the sheet"}" value="${esc(sheetEditing.routeId || "")}">
+    <label class="field" for="sheet-text" style="margin-top:.6rem">Route sheet</label>
+    <textarea id="sheet-text" rows="12" placeholder="Route 3168&#10;Bismarck&#10;&#10;Monday&#10;https://maps.app.goo.gl/…&#10;Mandan - Walmart&#10;Hazen - DG 20606 - back door after 6&#10;Be in Beulah by 2">${esc(sheetEditing.text)}</textarea>
     <h4>What the app read</h4>
-    <div id="sheet-preview">${sheetPreview(route, sheetEditing.text)}</div>
+    <div id="sheet-preview">${sheetPreview(sheetEditing.text)}</div>
     <div class="ed-actions">
       <button class="btn primary" id="sheet-week">Use this week</button>
       <button class="btn" id="sheet-keep">Keep using it every week</button>
       <button class="btn" id="sheet-cancel">Cancel</button>
     </div>
-    ${valid ? '<button class="linkish" id="sheet-remove">Remove the route sheet</button>' : ""}`;
-  let t;
-  $("sheet-text").oninput = (e) => {
-    sheetEditing.text = e.target.value;
-    clearTimeout(t);
-    t = setTimeout(() => { $("sheet-preview").innerHTML = sheetPreview(route, sheetEditing.text); }, 250);
+    ${valid ? '<button class="linkish" id="sheet-remove">Remove the route sheet</button><br>' : ""}
+    ${!sheetEditing.isNew && cur.custom ? `<button class="linkish danger" id="route-delete">Delete route ${esc(cur.id)} from this phone</button>` : ""}`;
+
+  const refresh = () => {
+    $("sheet-preview").innerHTML = sheetPreview(sheetEditing.text);
+    const hubSel = $("sheet-hub");
+    if (hubSel) hubSel.onchange = () => { sheetEditing.hub = hubSel.value; refresh(); };
   };
+  refresh();
+  let t;
+  $("sheet-text").oninput = (e) => { sheetEditing.text = e.target.value; clearTimeout(t); t = setTimeout(refresh, 250); };
+  $("sheet-route").oninput = (e) => { sheetEditing.routeId = e.target.value.replace(/\D/g, ""); clearTimeout(t); t = setTimeout(refresh, 250); };
+
   const save = (keep) => {
+    if (!sheetEditing.text.trim()) { sheetEditing = null; return render(); }
+    const { r, id, existing, hub } = sheetTarget(sheetEditing.text, sheetEditing.fallback);
+    if (!id) { alert("Add the route number first."); return; }
+    if (!Object.keys(r.days).length) { alert("No days found in the sheet."); return; }
+    if (!existing || existing.custom) {
+      // a route made on this phone: the sheet is its plan
+      if (!hub) { alert("Pick the home city first."); return; }
+      const mine = loadRoutesOnPhone().filter((x) => x.id !== id);
+      const route = { id, hub, trips: stopsFromSheet(r, hub), custom: true };
+      mine.push(route);
+      store("myRoutes", JSON.stringify(mine));
+      const i = routes.findIndex((x) => x.id === id);
+      if (i >= 0) routes[i] = route; else routes.push(route);
+    }
     const sheets = loadObj("sheets");
-    if (sheetEditing.text.trim()) sheets[route.id] = { text: sheetEditing.text, keep, week: weekKey(new Date()) };
-    else delete sheets[route.id];
+    sheets[id] = { text: sheetEditing.text, keep, week: weekKey(new Date()) };
     saveObj("sheets", sheets);
-    sheetEditing = null; renderDays(); render();
+    sheetEditing = null;
+    store("route", id);
+    renderPickers();
+    render();
   };
   $("sheet-week").onclick = () => save(false);
   $("sheet-keep").onclick = () => save(true);
   $("sheet-cancel").onclick = () => { sheetEditing = null; render(); };
   if ($("sheet-remove")) $("sheet-remove").onclick = () => {
-    const sheets = loadObj("sheets"); delete sheets[route.id]; saveObj("sheets", sheets);
+    const sheets = loadObj("sheets"); delete sheets[cur.id]; saveObj("sheets", sheets);
     sheetEditing = null; renderDays(); render();
+  };
+  if ($("route-delete")) $("route-delete").onclick = () => {
+    if (!confirm(`Delete route ${cur.id} and its route sheet from this phone?`)) return;
+    store("myRoutes", JSON.stringify(loadRoutesOnPhone().filter((x) => x.id !== cur.id)));
+    const sheets = loadObj("sheets"); delete sheets[cur.id]; saveObj("sheets", sheets);
+    routes.splice(routes.findIndex((x) => x.id === cur.id), 1);
+    sheetEditing = null; store("route", routes[0].id); renderPickers(); render();
   };
 }
 
-function openSheet() {
+function openSheet(isNew = false) {
   const route = routes.find((r) => r.id === $("route").value);
   const saved = loadObj("sheets")[route.id];
   editing = null;
-  sheetEditing = { text: saved && (saved.keep || saved.week === weekKey(new Date())) ? saved.text : "" };
+  sheetEditing = isNew
+    ? { text: "", routeId: "", fallback: null, isNew: true }
+    : { text: saved && (saved.keep || saved.week === weekKey(new Date())) ? saved.text : "", routeId: "", fallback: route.id };
   render();
   window.scrollTo(0, $("trip").offsetTop - 10);
 }
@@ -765,6 +826,10 @@ async function start() {
     towns = Object.fromEntries(t.towns.map((x) => [x.id, { ...x, known: true }]));
     for (const [id, name, lat, lon] of p.places) towns[id] ||= { id, name, lat, lon, state: "ND", known: false };
     routes = r.routes;
+    for (const mine of loadRoutesOnPhone()) {
+      const i = routes.findIndex((x) => x.id === mine.id);
+      if (i >= 0) routes[i] = mine; else routes.push(mine);
+    }
     legs = new Map(l.legs.map((x) => [x.id, x]));
     for (const leg of savedBuiltLegs()) if (!legs.has(leg.id)) legs.set(leg.id, leg);
     rules = ru;
