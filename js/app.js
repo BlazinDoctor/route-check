@@ -270,7 +270,32 @@ function renderDark(hub) {
   el.hidden = false;
 }
 
+// Miles for each day of the route and the week's total, under the day buttons.
+// A day with a road the phone hasn't worked out yet shows "?".
+function renderWeekMiles(route) {
+  const sheetDays = Object.keys(sheetFor(route, "mon")?.days || {});
+  const days = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"].filter((d) => WORK_DAYS.includes(d) || route.trips[d] || sheetDays.includes(d));
+  let total = 0, unknown = false;
+  const parts = days.map((d) => {
+    const stops = currentStops(route, d).stops;
+    const trip = stops.length ? [route.hub, ...stops, route.hub] : [route.hub];
+    let mi = 0;
+    for (let i = 1; i < trip.length; i++) {
+      const f = findLeg(trip[i - 1], trip[i]);
+      if (!f) { unknown = true; return `${DAY_NAMES[d]} ?`; }
+      mi += f.leg.miles;
+    }
+    total += mi;
+    return `${DAY_NAMES[d]} ${mi ? Math.round(mi) : "in town"}`;
+  });
+  $("week-miles").innerHTML = !total && !unknown
+    ? `<b>Week: in town every day</b> · driving around town isn't counted`
+    : `<b>Week: ${unknown ? "at least " : ""}${Math.round(total)} mi</b> · ${parts.join(" · ")}`;
+}
+
 function render() {
+  const routeNow = routes.find((r) => r.id === $("route").value);
+  if (routeNow) renderWeekMiles(routeNow);
   if (sheetEditing) return renderSheetEditor();
   if (editing) return renderEditor();
   camList = [];
