@@ -199,7 +199,7 @@ export function sensorsNear(pts, sensors, rules, radius) {
 const DIR_DEG = { North: 0, East: 90, South: 180, West: 270 };
 
 // Compass bearing from a to b, degrees.
-function bearing(a, b) {
+export function bearing(a, b) {
   const r = Math.PI / 180;
   const y = Math.sin((b[0] - a[0]) * r) * Math.cos(b[1] * r);
   const x = Math.cos(a[1] * r) * Math.sin(b[1] * r) - Math.sin(a[1] * r) * Math.cos(b[1] * r) * Math.cos((b[0] - a[0]) * r);

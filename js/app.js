@@ -1,4 +1,4 @@
-import { reportsForLeg, reportsNearTown, roadBase, sensorsNear, camerasForLeg, camerasNearTown, miles, LEVELS, worse } from "./roads.js?v=dev";
+import { reportsForLeg, reportsNearTown, roadBase, sensorsNear, camerasForLeg, camerasNearTown, miles, bearing, LEVELS, worse } from "./roads.js?v=dev";
 import { gridHours, activeAlerts, weatherForLeg, windowFor, clock } from "./weather.js?v=dev";
 import { sunTimes } from "./sun.js?v=dev";
 import { parseSheet, stopsFromSheet, guessHub } from "./sheet.js?v=dev";
@@ -364,7 +364,8 @@ function render() {
       const { leg, reverse } = found;
       totalMi += leg.miles;
       // the leg's check points in the order they're driven
-      const pts = reverse ? [...leg.points].reverse().map((p) => ({ ...p, mi: Math.round((leg.miles - p.mi) * 10) / 10 })) : leg.points;
+      const pts = (reverse ? [...leg.points].reverse().map((p) => ({ ...p, mi: Math.round((leg.miles - p.mi) * 10) / 10 })) : leg.points)
+        .map((p) => ({ ...p, heading: headingAt(leg, p, reverse) }));
       const rep = roads && !roadsStale ? reportsForLeg(leg, roads, rules, reverse)
                                        : { segments: [], incidents: [], level: null, coverage: 0 };
       const wx = weatherFor({ points: pts }, alerts, win);
@@ -409,9 +410,23 @@ function render() {
     b.onclick = (e) => { e.stopPropagation(); building.delete(b.dataset.retry); render(); };
   }
   for (const b of $("trip").querySelectorAll("[data-cam]")) b.onclick = () => openViewer(+b.dataset.cam);
+  // a camera that's down shows a plain "offline" box instead of a broken picture
+  for (const img of $("trip").querySelectorAll(".cam img")) {
+    img.onerror = () => { const ph = document.createElement("span"); ph.className = "cam-ph off"; ph.textContent = "Camera offline"; img.replaceWith(ph); };
+  }
   for (const b of $("trip").querySelectorAll("[data-wx-retry]")) {
     b.onclick = (e) => { e.stopPropagation(); wxState.failed.clear(); wxState.alertsFailed = false; render(); };
   }
+}
+
+// Which way the road runs at a check point (compass degrees), in driving direction.
+function headingAt(leg, p, reverse) {
+  const line = leg.line;
+  let best = Infinity, i = 0;
+  line.forEach((q, k) => { const d = miles(q, [p.lon, p.lat]); if (d < best) { best = d; i = k; } });
+  const a = line[Math.max(0, i - 2)], b = line[Math.min(line.length - 1, i + 2)];
+  const h = bearing(a, b);
+  return reverse ? (h + 180) % 360 : h;
 }
 
 // Leg level: the worst of road reports, weather and pavement sensors.
@@ -727,6 +742,9 @@ let viewer = { k: 0, v: 0 };
 function openViewer(k, v = 0) {
   viewer = { k, v };
   const c = camList[k], view = c.views[v];
+  $("viewer-off").hidden = true;
+  $("viewer-img").hidden = false;
+  $("viewer-img").onerror = () => { $("viewer-img").hidden = true; $("viewer-off").hidden = false; };
   $("viewer-img").src = freshUrl(view.url);
   $("viewer-img").alt = view.name || c.place;
   $("viewer-title").textContent = `${c.place}${c.road ? ` · ${c.road}` : ""}`;
@@ -837,6 +855,42 @@ function renderFreshness() {
     : `Road data downloaded ${age(roads.fetched_at).replace(" old", " ago").replace("just now ago", "just now")}`;
 }
 
+// ---------- backup ----------
+// Everything Ty sets up on the phone, in one file he can keep and restore.
+const BACKUP_KEYS = ["edits", "once", "sheets", "myRoutes", "built-legs", "route"];
+
+function setupBackup() {
+  const msg = (t) => { $("backup-msg").textContent = t; };
+  $("backup-save").onclick = () => {
+    const data = { app: "route-check", saved: new Date().toISOString(), items: {} };
+    for (const k of BACKUP_KEYS) { const v = store(k); if (v != null) data.items[k] = v; }
+    const blob = new Blob([JSON.stringify(data, null, 1)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `route-check-backup-${dateKey(new Date())}.json`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    const n = Object.keys(loadRoutesOnPhone()).length, sh = Object.keys(loadObj("sheets")).length;
+    msg(`Saved ${a.download} (${sh} route sheet${sh === 1 ? "" : "s"}, ${n} added route${n === 1 ? "" : "s"}). It's in your Downloads.`);
+  };
+  $("backup-load").onclick = () => $("backup-file").click();
+  $("backup-file").onchange = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      if (data.app !== "route-check" || !data.items) throw new Error("not a Route Check backup");
+      const when = data.saved ? new Date(data.saved).toLocaleString() : "an unknown date";
+      if (!confirm(`Restore the backup from ${when}? It replaces the stop edits, added routes and route sheets on this phone.`)) return;
+      for (const k of BACKUP_KEYS) { if (k in data.items) store(k, data.items[k]); else { try { localStorage.removeItem(k); } catch { /* ignore */ } } }
+      location.reload();
+    } catch (err) {
+      msg(`That file couldn't be restored: ${err.message}.`);
+    }
+  };
+}
+
 // ---------- start ----------
 
 async function getJSON(path) {
@@ -870,6 +924,7 @@ async function start() {
   }
   await loadRoads();
   setupViewer();
+  setupBackup();
   renderPickers();
   render();
   // refresh road reports every 5 minutes while the page is open

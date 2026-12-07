@@ -51,6 +51,18 @@
     <p class="quiet">Weather from the National Weather Service.</p>
     <p class="quiet"><a href="tools/map.html">Map of saved routes</a></p>
   </section>
+
+  <section class="panel">
+    <h4 style="margin-top:0">Backup</h4>
+    <p class="quiet">Your stop edits, added routes and route sheets are saved only in this phone's browser.
+      Save a backup file now and then (and before switching phones); restore it to get everything back.</p>
+    <div class="ed-actions">
+      <button class="btn" id="backup-save">Save a backup file</button>
+      <button class="btn" id="backup-load">Restore from a file</button>
+    </div>
+    <input type="file" id="backup-file" accept=".json,application/json" hidden>
+    <p class="quiet" id="backup-msg"></p>
+  </section>
 </main>
 
 <div id="viewer" class="viewer" hidden role="dialog" aria-modal="true" aria-labelledby="viewer-title">
@@ -60,6 +72,7 @@
       <button id="viewer-close" class="icon" aria-label="Close">✕</button>
     </div>
     <img id="viewer-img" alt="">
+    <div id="viewer-off" class="viewer-off" hidden>This camera is offline right now. Try another view or the next camera.</div>
     <div id="viewer-views" class="viewer-views"></div>
     <div class="viewer-nav">
       <button id="viewer-prev" class="btn">‹ Previous camera</button>

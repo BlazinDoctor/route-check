@@ -83,6 +83,7 @@ export async function gridHours(office, x, y) {
     const temp = hourly(g.temperature, { conv: f });
     const wind = hourly(g.windSpeed, { conv: mph });
     const gust = hourly(g.windGust, { conv: mph });
+    const dir = hourly(g.windDirection);          // degrees the wind blows FROM
     const pop = hourly(g.probabilityOfPrecipitation);
     const snow = hourly(g.snowfallAmount, { spread: true, conv: inch });
     const ice = hourly(g.iceAccumulation, { spread: true, conv: inch });
@@ -98,7 +99,7 @@ export async function gridHours(office, x, y) {
       if (t < now || t > end) continue;
       const r = (m) => (m.get(t) == null ? null : Math.round(m.get(t) * 100) / 100);
       hours.push({ t, temp: r(temp), wind: r(wind), gust: r(gust), pop: r(pop),
-                   snow: r(snow), ice: r(ice), vis: r(vis), wx: wx.get(t) || [] });
+                   snow: r(snow), ice: r(ice), vis: r(vis), dir: r(dir), wx: wx.get(t) || [] });
     }
     const data = { updated: g.updateTime, hours };
     cacheSet(key, data);
@@ -155,8 +156,18 @@ function precip(h, rules) {
   };
 }
 
+// Which way the wind hits a truck heading `heading` degrees. Wording only:
+// it doesn't change the level (yet).
+function windSide(fromDeg, heading) {
+  if (fromDeg == null || heading == null) return "";
+  const a = Math.abs(((fromDeg - heading) % 360 + 540) % 360 - 180);   // 0 = from straight ahead, 180 = from behind
+  if (a < 45) return ", head-on";
+  if (a > 135) return ", from behind";
+  return ", mostly across the road";
+}
+
 // Rates one hour at one point. Returns { level, why } or null when good.
-function rateHour(hours, i, rules) {
+function rateHour(hours, i, rules, heading) {
   const h = hours[i], w = rules;
   const p = precip(h, w);
   const near = (n) => hours.slice(Math.max(0, i - 6), i + 7);
@@ -165,10 +176,11 @@ function rateHour(hours, i, rules) {
   const gust = Math.round(h.gust ?? 0), temp = Math.round(h.temp ?? 99);
 
   if (p.freezing) return { level: "bad", why: "freezing rain" };
-  if (gust >= w.blowing_snow_gust_mph && snowNear) return { level: "bad", why: `gusts to ${gust} mph with snow, blowing snow likely` };
+  const side = windSide(h.dir, heading);
+  if (gust >= w.blowing_snow_gust_mph && snowNear) return { level: "bad", why: `gusts to ${gust} mph${side} with snow, blowing snow likely` };
   if (p.snow && temp <= w.snow_rain_temp_f) return { level: "caution", why: `snow, ${temp}°F` };
   if (p.rain && temp <= w.snow_rain_temp_f) return { level: "caution", why: `rain at ${temp}°F` };
-  if (gust >= w.gust_caution_mph) return { level: "caution", why: `gusts to ${gust} mph` };
+  if (gust >= w.gust_caution_mph) return { level: "caution", why: `gusts to ${gust} mph${side}` };
   if (temp <= 32 && rainBefore) return { level: "caution", why: `${temp}°F after rain, wet roads may freeze` };
   return null;
 }
@@ -190,7 +202,7 @@ export function weatherForLeg(leg, grids, alerts, win, rules, placeName) {
     const inWin = hrs.map((h, i) => [h, i]).filter(([h]) => h.t >= win.from - 3600000 && h.t < win.to);
     let pl = "good", pwhy = null, from = null, to = null;
     for (const [h, i] of inWin) {
-      const r = rateHour(hrs, i, w);
+      const r = rateHour(hrs, i, w, pt.heading);
       if (!r) continue;
       if (LEVELS.indexOf(r.level) > LEVELS.indexOf(pl)) { pl = r.level; pwhy = r.why; from = h.t; to = h.t; }
       else if (r.level === pl) to = h.t;
