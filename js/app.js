@@ -116,7 +116,7 @@ function renderDays() {
   $("days").innerHTML = days.map((d) =>
     `<button class="chip${d === day ? " on" : ""}" data-day="${d}" aria-pressed="${d === day}">` +
     `${DAY_NAMES[d]}${d === today ? " ·today" : ""}</button>`).join("");
-  for (const b of $("days").querySelectorAll("button")) b.onclick = () => { editing = null; day = b.dataset.day; renderDays(); render(); };
+  for (const b of $("days").querySelectorAll("button")) b.onclick = () => { editing = null; homeAsked = false; day = b.dataset.day; renderDays(); render(); };
 }
 
 function segmentList(rep) {
@@ -494,10 +494,21 @@ function gridPath(from, to) {
   return path;
 }
 
+// Ty drives home on Fridays, now and then on a Tuesday: Friday shows the drive,
+// Tuesday shows it on a tap, other days don't show it.
+const HOME_DAYS = { fri: "show", tue: "ask" };
+let homeAsked = false;
+
 function renderHomeDrive(route, ctx) {
   const box = $("home-drive");
   const home = store("home");
-  if (!home || !towns[home] || home === route.hub) { box.hidden = true; return; }
+  if (!home || !towns[home] || home === route.hub || !HOME_DAYS[day]) { box.hidden = true; return; }
+  if (HOME_DAYS[day] === "ask" && !homeAsked) {
+    box.innerHTML = `<button class="linkish" id="home-ask">🏠 Driving home to ${esc(towns[home].name)} tonight? Check the drive</button>`;
+    box.hidden = false;
+    $("home-ask").onclick = () => { homeAsked = true; renderHomeDrive(route, ctx); };
+    return;
+  }
   const path = gridPath(route.hub, home);
   if (!path) { box.hidden = true; return; }
   let level = null, total = 0, unverified = false, missing = false;
