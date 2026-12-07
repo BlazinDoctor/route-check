@@ -1,0 +1,17 @@
+{
+  "note": "Depots, one per hub town (the depot is always in its hub town; Fargo's is in Moorhead, MN). Legs that start or end at a hub start or end here. Coordinates from the US Census address service.",
+  "depots": [
+    { "hub": "bismarck",    "address": "1202 Airport Rd, Bismarck, ND",      "lat": 46.7919,  "lon": -100.76297 },
+    { "hub": "devils-lake", "address": "419 Gouldings Rd, Devils Lake, ND",  "lat": 48.10048, "lon": -98.83862 },
+    { "hub": "dickinson",   "address": "806 Implement Dr, Dickinson, ND",    "lat": 46.88465, "lon": -102.72245 },
+    { "hub": "grand-forks", "address": "2000 Demers Ave, Grand Forks, ND",   "lat": 47.91641, "lon": -97.05603 },
+    { "hub": "minot",       "address": "1700 21st Ave SE, Minot, ND",        "lat": 48.20952, "lon": -101.26953 },
+    { "hub": "williston",   "address": "701 E Broadway, Williston, ND",      "lat": 48.14707, "lon": -103.61166 },
+    { "hub": "jamestown",   "address": "Warehouse complex, west Jamestown", "lat": 46.894, "lon": -98.74567 },
+    { "hub": "fargo",       "address": "2921 S Frontage Rd, Moorhead, MN",   "lat": 46.87616, "lon": -96.73317 },
+    { "hub": "aberdeen",    "address": "1419 7th Ave SW, Aberdeen, SD",      "lat": 45.45812, "lon": -98.50878 },
+    { "hub": "mobridge",    "address": "200 17th Ave E, Mobridge, SD",       "lat": 45.5344,  "lon": -100.41048 },
+    { "hub": "presho",      "address": "504 Pine Ave, Presho, SD",           "lat": 43.90414, "lon": -100.05457 },
+    { "hub": "watertown",   "address": "411 1st Ave NW, Watertown, SD",      "lat": 44.90308, "lon": -97.12058 }
+  ]
+}

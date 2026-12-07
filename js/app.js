@@ -244,7 +244,9 @@ function ensureLeg(a, b) {
   const k = `${a}|${b}`;
   if (findLeg(a, b) || building.has(k)) return;
   building.set(k, "working");
-  buildLeg(towns[a], towns[b])
+  // a hub's roads start at its depot, like the legs built on the computer
+  const at = (t) => (t.depot ? { ...t, lat: t.depot.lat, lon: t.depot.lon } : t);
+  buildLeg(at(towns[a]), at(towns[b]))
     .then((leg) => { legs.set(leg.id, leg); building.delete(k); })
     .catch((e) => building.set(k, `Couldn't find the road (${e.message}). Check your connection and tap Retry.`))
     .finally(() => { if (!editing) render(); });
@@ -391,6 +393,7 @@ function render() {
       ${badge(tripLevel === "good" && unverified ? "goodold" : tripLevel)}
       <div><b>${trip.length > 1 ? trip.map((t) => esc(towns[t].name)).join(" → ") : `In town: ${esc(towns[trip[0]].name)}`}</b><br>
       <span class="quiet">${trip.length > 1 ? `${Math.round(totalMi)} mi of driving · about ${driveTime(totalMi)}` : "No highway legs today"}</span><br>
+      ${towns[route.hub].depot ? `<span class="quiet">Depot: <a href="https://www.google.com/maps/search/?api=1&query=${towns[route.hub].depot.lat},${towns[route.hub].depot.lon}" target="_blank" rel="noopener">${esc(towns[route.hub].depot.address.replace(/,\s*[A-Z]{2}$/, ""))} ↗</a></span><br>` : ""}
       <span class="quiet">Weather checked for ${winText}</span><br>
       ${roadCounts ? "" : `<span class="quiet">Road reports show today’s roads, so they aren’t counted for this day.</span><br>`}
       <button class="btn small" id="edit">✎ Edit stops</button></div>
@@ -918,10 +921,11 @@ async function loadRoads() {
 
 async function start() {
   try {
-    const [t, r, l, ru, p] = await Promise.all(["towns", "routes", "legs", "rules", "places"].map((n) => getJSON(`data/${n}.json`)));
+    const [t, r, l, ru, p, dp] = await Promise.all(["towns", "routes", "legs", "rules", "places", "depots"].map((n) => getJSON(`data/${n}.json`)));
     // known towns first, then every other ND town for adding stops
     towns = Object.fromEntries(t.towns.map((x) => [x.id, { ...x, known: true }]));
     for (const [id, name, lat, lon] of p.places) towns[id] ||= { id, name, lat, lon, state: "ND", known: false };
+    for (const d of dp.depots) if (towns[d.hub]) towns[d.hub].depot = d;
     routes = r.routes;
     for (const mine of loadRoutesOnPhone()) {
       const i = routes.findIndex((x) => x.id === mine.id);

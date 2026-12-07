@@ -111,6 +111,13 @@ def nws_point(lon, lat):
 def main():
     with open(os.path.join(DATA, "towns.json"), encoding="utf-8") as f:
         towns = {t["id"]: t for t in json.load(f)["towns"]}
+    # a hub's legs start and end at its depot, not the town center
+    depots_path = os.path.join(DATA, "depots.json")
+    if os.path.exists(depots_path):
+        with open(depots_path, encoding="utf-8") as f:
+            for d in json.load(f)["depots"]:
+                if d["hub"] in towns:
+                    towns[d["hub"]] = {**towns[d["hub"]], "lat": d["lat"], "lon": d["lon"]}
     with open(os.path.join(DATA, "routes.json"), encoding="utf-8") as f:
         routes = json.load(f)
 
@@ -134,7 +141,8 @@ def main():
         ta, tb = towns[a], towns[b]
         coords = f"{ta['lon']},{ta['lat']};{tb['lon']},{tb['lat']}"
         url = OSRM + coords + "?overview=full&geometries=geojson&steps=true"
-        res = get_json(url, f"osrm_{a}__{b}.json", pause=1.1)
+        # cache by the actual start/end points, so moving a start (e.g. to a depot) refetches
+        res = get_json(url, f"osrm_{a}__{b}_{ta['lat']:.4f}_{tb['lat']:.4f}.json", pause=1.1)
         if res.get("code") != "Ok":
             sys.exit(f"No route for {a} -> {b}: {res.get('code')}")
         route = res["routes"][0]
