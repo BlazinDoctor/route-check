@@ -7,14 +7,19 @@
 <meta name="robots" content="noindex">
 <title>Route Check</title>
 <link rel="stylesheet" href="styles.css?v=dev">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
 <script type="module" src="js/app.js?v=dev"></script>
 </head>
 <body>
 <main>
   <h1>Route Check</h1>
   <div id="now" class="now"></div>
+  <div id="offline" class="offline" hidden>No signal: showing what was saved the last time this phone was online.</div>
   <div id="fresh">Loading road reports…</div>
   <div id="dark" class="dark-note" hidden></div>
+  <div id="heads-up" hidden></div>
 
   <section class="panel">
     <label class="field" for="route">Route</label>
@@ -57,6 +62,13 @@
     </p>
     <p class="quiet">Weather from the National Weather Service.</p>
     <p class="quiet"><a href="tools/map.html">Map of saved routes</a></p>
+  </section>
+
+  <section class="panel">
+    <h4 style="margin-top:0">Road log</h4>
+    <p class="quiet">How the app's rating compared with how the roads actually were, from your answers after each drive.
+      “Too cautious” means it warned more than needed; “missed it” means the roads were worse than it said.</p>
+    <p class="quiet" id="log-tally"></p>
   </section>
 
   <section class="panel">

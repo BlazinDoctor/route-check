@@ -85,6 +85,7 @@ export async function gridHours(office, x, y) {
     const gust = hourly(g.windGust, { conv: mph });
     const dir = hourly(g.windDirection);          // degrees the wind blows FROM
     const sky = hourly(g.skyCover);               // percent of sky covered
+    const chill = hourly(g.windChill, { conv: f });
     const pop = hourly(g.probabilityOfPrecipitation);
     const snow = hourly(g.snowfallAmount, { spread: true, conv: inch });
     const ice = hourly(g.iceAccumulation, { spread: true, conv: inch });
@@ -100,7 +101,7 @@ export async function gridHours(office, x, y) {
       if (t < now || t > end) continue;
       const r = (m) => (m.get(t) == null ? null : Math.round(m.get(t) * 100) / 100);
       hours.push({ t, temp: r(temp), wind: r(wind), gust: r(gust), pop: r(pop),
-                   snow: r(snow), ice: r(ice), vis: r(vis), dir: r(dir), sky: r(sky), wx: wx.get(t) || [] });
+                   snow: r(snow), ice: r(ice), vis: r(vis), dir: r(dir), sky: r(sky), chill: r(chill), wx: wx.get(t) || [] });
     }
     const data = { updated: g.updateTime, hours };
     cacheSet(key, data);
@@ -209,6 +210,8 @@ export function weatherForLeg(leg, grids, alerts, win, rules, placeName) {
       else if (r.level === pl) to = h.t;
     }
     const temps = inWin.map(([h]) => h.temp).filter((x) => x != null);
+    let cold = null;
+    for (const [h] of inWin) { const c = h.chill ?? h.temp; if (c != null && (!cold || c < cold.f)) cold = { f: Math.round(c), t: h.t }; }
     const gusts = inWin.map(([h]) => h.gust).filter((x) => x != null);
     const snowTotal = inWin.reduce((s, [h]) => s + (h.snow || 0), 0);
     const pops = inWin.map(([h]) => h.pop || 0);
@@ -219,7 +222,7 @@ export function weatherForLeg(leg, grids, alerts, win, rules, placeName) {
       gust: gusts.length ? Math.round(Math.max(...gusts)) : null,
       snow: Math.round(snowTotal * 10) / 10,
       pop: pops.length ? Math.max(...pops) : 0,
-      place: placeName(pt),
+      place: placeName(pt), cold,
     };
     points.push(info);
     if (LEVELS.indexOf(pl) > LEVELS.indexOf(level)) { level = pl; worst = info; }
@@ -295,4 +298,38 @@ export function nowIcon(h, dark, rules) {
   if (sky < 70) return { icon: "⛅️", words: "partly cloudy" };
   if (sky < 90) return { icon: "🌥️", words: "mostly cloudy" };
   return { icon: "☁️", words: "cloudy" };
+}
+
+
+// ---------- the week ahead ----------
+// For each day in the next 7, the worst winter weather across a set of grids:
+// snow total, ice, and blowing snow. Returns [{ date, snow, ice, blowing, grid }].
+export function weekStorms(grids, keys, rules) {
+  const r = rules.storm;
+  const days = new Map();
+  const start = new Date(); start.setHours(0, 0, 0, 0);
+  const end = start.getTime() + 7 * 86400000;           // today and the next 6 days
+  for (const k of keys) {
+    const g = grids.get(k);
+    if (!g) continue;
+    const per = new Map();
+    for (const h of g.hours) {
+      if (h.t < Date.now() - 3600000 || h.t >= end) continue;
+      const d = new Date(h.t); const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+      const p = per.get(key) || { date: new Date(d.getFullYear(), d.getMonth(), d.getDate()), snow: 0, ice: 0, gustSnow: 0 };
+      p.snow += h.snow || 0; p.ice += h.ice || 0;
+      if ((h.snow || 0) > 0.05) p.gustSnow = Math.max(p.gustSnow, h.gust || 0);
+      per.set(key, p);
+    }
+    for (const [key, p] of per) {
+      const cur = days.get(key) || { date: p.date, snow: 0, ice: 0, blowing: 0, grid: k };
+      if (p.snow > cur.snow) { cur.snow = p.snow; cur.grid = k; }
+      cur.ice = Math.max(cur.ice, p.ice);
+      cur.blowing = Math.max(cur.blowing, p.gustSnow);
+      days.set(key, cur);
+    }
+  }
+  return [...days.values()]
+    .filter((d) => d.snow >= r.snow_in || d.ice >= r.ice_in || d.blowing >= rules.weather.blowing_snow_gust_mph)
+    .sort((a, b) => a.date - b.date);
 }

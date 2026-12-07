@@ -59,7 +59,7 @@ jobs:
         if: steps.fetch.outputs.deploy == 'yes'
         run: |
           v="${GITHUB_SHA::7}"
-          sed -i "s/?v=dev/?v=$v/g" index.html js/*.js
+          sed -i "s/?v=dev/?v=$v/g" index.html sw.js js/*.js
           grep -c "?v=$v" index.html
 
       - uses: actions/configure-pages@v5

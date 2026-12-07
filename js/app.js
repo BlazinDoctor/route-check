@@ -1,5 +1,5 @@
 import { reportsForLeg, reportsNearTown, roadBase, sensorsNear, camerasForLeg, camerasNearTown, miles, bearing, LEVELS, worse } from "./roads.js?v=dev";
-import { gridHours, activeAlerts, weatherForLeg, windowFor, clock, currentHour, nowIcon } from "./weather.js?v=dev";
+import { gridHours, activeAlerts, weatherForLeg, windowFor, clock, currentHour, nowIcon, weekStorms } from "./weather.js?v=dev";
 import { sunTimes } from "./sun.js?v=dev";
 import { parseSheet, stopsFromSheet, guessHub } from "./sheet.js?v=dev";
 import { buildLeg, savedBuiltLegs, nwsPoint } from "./legbuild.js?v=dev";
@@ -376,7 +376,7 @@ function renderWeekMiles(route) {
 function render() {
   const routeNow = routes.find((r) => r.id === $("route").value);
   if (routeNow) renderWeekMiles(routeNow);
-  if (sheetEditing || editing) $("home-drive").hidden = true;
+  if (sheetEditing || editing) { $("home-drive").hidden = true; }
   if (sheetEditing) return renderSheetEditor();
   if (editing) return renderEditor();
   camList = [];
@@ -405,7 +405,7 @@ function render() {
       ${[...sheet.notes, ...sd.notes].map((n) => `<div class="day-note">• ${linkify(n)}</div>`).join("")}
     </div>`);
   }
-  let tripLevel = null, totalMi = 0, unverified = false;
+  let tripLevel = null, totalMi = 0, unverified = false, tripCold = null;
   const date = nextDate(day);
   const isToday = dateKey(date) === dateKey(new Date());
   const win = windowFor(date);
@@ -426,6 +426,7 @@ function render() {
     const level = combine(roadLv(rep), wx.level, sens);
     lift(level);
     if (level === "good" && roadCounts && roadUnverified(rep)) unverified = true;
+    tripCold = coldest(wx);
     const cams = roads ? camerasNearTown(town, roads.cameras, rules.match.in_town_radius_miles) : [];
     out.push(legCard(`In and around ${esc(town.name)}`, "Roads within 5 miles of town", level, rep, wx, sens, 0, null, false, cams,
       stopsLine(town.name, storesAt(town.id))));
@@ -435,6 +436,7 @@ function render() {
       const extra = (i === 1 ? stopsLine(`Start in ${towns[a].name}`, storesAt(a)) : "") + stopsLine(towns[b].name, b === route.hub && i === trip.length - 1 ? [] : storesAt(b));
       const r = legBlock(a, b, i, ctx, extra);
       out.push(r.html);
+      if (r.cold && (!tripCold || r.cold.f < tripCold.f)) tripCold = r.cold;
       totalMi += r.miles;
       lift(r.level);
       if (r.unverified) unverified = true;
@@ -456,6 +458,8 @@ function render() {
     </div>` + out.join("");
 
   renderHomeDrive(route, ctx);
+  renderHeadsUp(route, tripCold);
+  logSnapshot(route, tripLevel === "good" && unverified ? "goodold" : tripLevel, isToday);
   for (const head of $("trip").querySelectorAll(".leg-head[data-open]")) {
     head.onclick = () => { head.parentElement.classList.toggle("open"); openLegs[head.dataset.key] = head.parentElement.classList.contains("open"); };
     head.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); head.click(); } };
@@ -531,7 +535,150 @@ function legBlock(a, b, i, ctx, extra = "") {
   const legRoads = new Set([...leg.roads, ...rep.segments.filter((x) => x.coverMi >= 1).map((x) => x.road)].map(roadBase).filter(Boolean));
   const cams = roads ? camerasForLeg(leg, roads.cameras, reverse, rules.cameras.near_leg_miles, legRoads, cameraTown) : [];
   return { html: legCard(title, sub, level, rep, wx, sens, i, leg, reverse, cams, extra), level, miles: leg.miles,
-           unverified: level === "good" && roadCounts && roadUnverified(rep) };
+           unverified: level === "good" && roadCounts && roadUnverified(rep), cold: coldest(wx) };
+}
+
+// The coldest wind chill along a leg's weather points: { f, t, place } or null.
+function coldest(wx) {
+  let c = null;
+  for (const p of wx.points || []) if (p.cold && (!c || p.cold.f < c.f)) c = { ...p.cold, place: p.place };
+  return c;
+}
+
+// ---------- how-did-it-go log ----------
+// "roadlog": { "2026-12-07|3164": { date, route, day, said, answer } }
+// said: the trip's rating the last time it was checked that morning (before noon).
+// answer: fine / rough / bad, from Ty after the drive. Compared to tune the rules.
+
+const LOG_RANK = { good: 0, goodold: 0, caution: 1, bad: 2, dontgo: 2, fine: 0, rough: 1 };
+
+function logSnapshot(route, level, isToday) {
+  if (!isToday || !level) return;
+  const now = new Date();
+  const k = `${dateKey(now)}|${route.id}`;
+  const log = loadObj("roadlog");
+  const e = log[k];
+  if (e?.answer) return;
+  if (e && now.getHours() >= 12) return;            // keep the morning's last rating
+  log[k] = { date: dateKey(now), route: route.id, day: DAYS[now.getDay()], said: level, at: now.toISOString() };
+  saveObj("roadlog", log);
+}
+
+// The most recent drive still waiting for an answer (today after 1 PM, or the last 3 days).
+function pendingLog() {
+  const log = loadObj("roadlog");
+  const now = new Date(), today = dateKey(now), oldest = dateKey(new Date(now - 3 * 86400000));
+  return Object.entries(log)
+    .filter(([, e]) => !e.answer && e.date >= oldest && (e.date < today || now.getHours() >= 13))
+    .sort((a, b) => (a[1].date < b[1].date ? 1 : -1))[0] || null;
+}
+
+function logQuestion() {
+  const p = pendingLog();
+  if (!p) return "";
+  const [k, e] = p;
+  const when = e.date === dateKey(new Date()) ? "today" : `on ${DAY_NAMES[e.day] || e.date}`;
+  return `<div class="headsup ask" data-log="${esc(k)}"><b>How were the roads ${when}?</b> <span class="quiet">Route ${esc(e.route)} · the app said ${LEVEL[e.said]?.label || e.said}${e.said === "goodold" ? " (old reports)" : ""}</span>
+    <div class="ed-actions">
+      <button class="btn" data-answer="fine">🙂 Fine</button>
+      <button class="btn" data-answer="rough">😐 Rough</button>
+      <button class="btn" data-answer="bad">😬 Bad</button>
+      <button class="linkish" data-answer="skip">Skip</button>
+    </div></div>`;
+}
+
+function hookLogQuestion(box) {
+  const q = box.querySelector("[data-log]");
+  if (!q) return;
+  for (const b of q.querySelectorAll("[data-answer]")) b.onclick = () => {
+    const log = loadObj("roadlog");
+    const e = log[q.dataset.log];
+    if (e) { e.answer = b.dataset.answer; e.answeredAt = new Date().toISOString(); saveObj("roadlog", log); }
+    renderLogTally();
+    render();
+  };
+}
+
+function renderLogTally() {
+  const el = $("log-tally");
+  if (!el) return;
+  const rows = Object.values(loadObj("roadlog")).filter((e) => e.answer && e.answer !== "skip").sort((a, b) => (a.date < b.date ? 1 : -1));
+  if (!rows.length) { el.innerHTML = "No drives rated yet. After a day's drive the app asks how the roads were; your answers show here."; return; }
+  let match = 0, cautious = 0, missed = 0;
+  for (const e of rows) {
+    const d = LOG_RANK[e.said] - LOG_RANK[e.answer];
+    if (d === 0) match++; else if (d > 0) cautious++; else missed++;
+  }
+  el.innerHTML = `<b>${rows.length} drive${rows.length > 1 ? "s" : ""} rated</b> · matched ${match} · app too cautious ${cautious} · app missed it ${missed}
+    <details><summary>Show the log</summary><ul class="log-list">${rows.map((e) =>
+      `<li>${esc(e.date)} ${DAY_NAMES[e.day] || ""} · route ${esc(e.route)} · app: ${LEVEL[e.said]?.label || e.said} · you: ${esc(e.answer)}</li>`).join("")}</ul></details>`;
+}
+
+// ---------- heads-up boxes (cold, storm this week) ----------
+
+// Every NWS grid point the route touches on any of its days, plus the hub.
+function weekPoints(route) {
+  const pts = new Map();
+  const add = (p) => { if (p) pts.set(`${p.office}/${p.x},${p.y}`, p); };
+  add(townPoint(towns[route.hub]));
+  for (const d of WORK_DAYS) {
+    const stops = currentStops(route, d).stops;
+    const trip = stops.length ? [route.hub, ...stops, route.hub] : [route.hub];
+    for (let i = 1; i < trip.length; i++) { const f = findLeg(trip[i - 1], trip[i]); if (f) f.leg.points.forEach(add); }
+  }
+  return pts;
+}
+
+function renderHeadsUp(route, tripCold) {
+  const box = $("heads-up");
+  const parts = [];
+  const ask = logQuestion();
+  if (ask) parts.push(ask);
+  const t = (ms) => new Date(ms).toLocaleTimeString([], { hour: "numeric" });
+
+  // dangerous cold on the drive
+  if (tripCold && tripCold.f <= rules.cold.warn_f) {
+    const danger = tripCold.f <= rules.cold.danger_f;
+    parts.push(`<div class="headsup ${danger ? "red" : "amber"}">
+      <b>🥶 ${danger ? "Dangerous cold" : "Bitter cold"}: wind chill down to ${tripCold.f}°F</b> near ${esc(tripCold.place)} around ${t(tripCold.t)}.
+      <div>${danger
+        ? "Frostbite in about 10 minutes on bare skin. A breakdown out here is an emergency: winter kit, full tank, keep your phone charged."
+        : "Frostbite in about 30 minutes on bare skin. Bring your winter kit and gloves."}</div></div>`);
+  }
+
+  // storm sometime this week, anywhere on the route
+  const pts = weekPoints(route);
+  for (const [k, p] of pts) {
+    if (wxState.grids.has(k) || wxState.pending.has(k) || wxState.failed.has(k)) continue;
+    wxState.pending.add(k);
+    gridHours(p.office, p.x, p.y).then((g) => wxState.grids.set(k, g)).catch(() => wxState.failed.add(k))
+      .finally(() => { wxState.pending.delete(k); wxRerender(); });
+  }
+  const days = weekStorms(wxState.grids, [...pts.keys()], rules);
+  const zones = new Set([...pts.values()].flatMap((p) => [p.zone, p.county]));
+  const words = rules.storm.alert_words;
+  const warns = (wxState.alerts || []).filter((a) => words.some((w) => a.event.includes(w))
+    && a.ugc.some((u) => zones.has(u)) && Date.parse(a.onset || 0) < Date.now() + 7 * 86400000);
+  if (days.length || warns.length) {
+    const dayName = (d) => d.toLocaleDateString([], { weekday: "long" });
+    const lines = [
+      ...[...new Map(warns.map((a) => [a.event, a])).values()].map((a) => `${esc(a.event)}${a.onset ? ` from ${dayName(new Date(a.onset))} ${t(Date.parse(a.onset))}` : ""}`),
+      ...days.map((d) => {
+        const bits = [];
+        if (d.snow >= 0.5) bits.push(`up to ${Math.round(d.snow)}" of snow`);
+        if (d.ice >= rules.storm.ice_in) bits.push("ice");
+        if (d.blowing >= rules.weather.blowing_snow_gust_mph) bits.push(`gusts to ${Math.round(d.blowing)} mph, blowing snow`);
+        const p = pts.get(d.grid);
+        return `${dayName(d.date)}: ${bits.join(", ")}${p ? ` near ${esc(placeName({ ...p, mi: 0 }))}` : ""}`;
+      }),
+    ];
+    parts.push(`<div class="headsup red"><b>⚠ Storm coming this week on route ${esc(route.id)}</b>
+      <ul>${lines.map((l) => `<li>${l}</li>`).join("")}</ul>
+      <div>Stores sell out of bread ahead of storms: check orders for the day or two before.</div></div>`);
+  }
+  box.innerHTML = parts.join("");
+  box.hidden = !parts.length;
+  hookLogQuestion(box);
 }
 
 // ---------- drive home ----------
@@ -1050,7 +1197,7 @@ function renderFreshness() {
 
 // ---------- backup ----------
 // Everything Ty sets up on the phone, in one file he can keep and restore.
-const BACKUP_KEYS = ["edits", "once", "sheets", "myRoutes", "built-legs", "route", "home"];
+const BACKUP_KEYS = ["edits", "once", "sheets", "myRoutes", "built-legs", "route", "home", "roadlog", "useLoc"];
 
 function setupBackup() {
   const msg = (t) => { $("backup-msg").textContent = t; };
@@ -1121,10 +1268,20 @@ async function start() {
   setupViewer();
   setupBackup();
   renderHomePicker();
+  renderLogTally();
   renderPickers();
   render();
   // refresh road reports every 5 minutes while the page is open
   setInterval(async () => { await loadRoads(); render(); }, 5 * 60000);
 }
+
+// ---------- working without signal ----------
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js?v=dev").catch(() => { /* still works online without it */ });
+}
+function showOnline() { $("offline").hidden = navigator.onLine; }
+addEventListener("online", () => { showOnline(); loadRoads().then(render); });
+addEventListener("offline", showOnline);
+showOnline();
 
 start();

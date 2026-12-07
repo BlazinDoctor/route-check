@@ -172,3 +172,17 @@ input[type="text"] {
 .now { display: flex; align-items: center; gap: .6rem; margin: .2rem 0 .5rem; font-size: .95rem; }
 .now > span:last-child { flex: 1; min-width: 0; }
 .now-icon { font-size: 1.5rem; line-height: 1; letter-spacing: -.1em; }
+
+.offline { margin: 0 0 .6rem; padding: .45rem .7rem; font-size: .88rem; color: var(--caution); border: 1px solid #5a4a24; border-radius: .5rem; background: #221d12; }
+.offline[hidden] { display: none; }
+
+/* heads-up boxes: dangerous cold, storm this week */
+.headsup { margin: 0 0 .7rem; padding: .6rem .8rem; border-radius: .6rem; font-size: .92rem; line-height: 1.4; }
+.headsup ul { margin: .3rem 0 .3rem 1.1rem; padding: 0; }
+.headsup div { margin-top: .25rem; }
+.headsup.red { background: #2a1416; border: 1px solid #7a3236; color: #f1d6d6; }
+.headsup.amber { background: #241e12; border: 1px solid #6b5626; color: #efe2c4; }
+.headsup.ask { background: var(--panel); border: 1px solid var(--accent); color: var(--text); }
+.headsup.ask .ed-actions { margin: .5rem 0 0; }
+.log-list { margin: .4rem 0 0 1rem; padding: 0; font-size: .85rem; }
+details summary { cursor: pointer; color: var(--accent); margin-top: .3rem; }

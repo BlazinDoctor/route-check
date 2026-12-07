@@ -37,6 +37,19 @@
     }
   },
 
+  "cold": {
+    "note": "Wind chill on the drive (or temperature if no wind chill). NWS: about 30 minutes to frostbite at -20F, about 10 at -35F.",
+    "warn_f": -20,
+    "danger_f": -35
+  },
+
+  "storm": {
+    "note": "Storm-this-week box: any of these on any day in the next 7, anywhere on the route, or a winter watch/warning covering it.",
+    "snow_in": 3,
+    "ice_in": 0.1,
+    "alert_words": ["Winter Storm", "Blizzard", "Ice Storm", "Winter Weather Advisory"]
+  },
+
   "sensors": {
     "note": "NDDOT pavement sensors within near_leg_miles of a leg, used only when checking today.",
     "near_leg_miles": 2,
