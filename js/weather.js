@@ -7,7 +7,7 @@
 // the driving window for the day (see windowFor).
 
 const API = "https://api.weather.gov";
-const CACHE_MIN = 30;
+const CACHE_MIN = 15;
 const memo = new Map();
 
 // ---------- fetching ----------
@@ -84,6 +84,7 @@ export async function gridHours(office, x, y) {
     const wind = hourly(g.windSpeed, { conv: mph });
     const gust = hourly(g.windGust, { conv: mph });
     const dir = hourly(g.windDirection);          // degrees the wind blows FROM
+    const sky = hourly(g.skyCover);               // percent of sky covered
     const pop = hourly(g.probabilityOfPrecipitation);
     const snow = hourly(g.snowfallAmount, { spread: true, conv: inch });
     const ice = hourly(g.iceAccumulation, { spread: true, conv: inch });
@@ -99,7 +100,7 @@ export async function gridHours(office, x, y) {
       if (t < now || t > end) continue;
       const r = (m) => (m.get(t) == null ? null : Math.round(m.get(t) * 100) / 100);
       hours.push({ t, temp: r(temp), wind: r(wind), gust: r(gust), pop: r(pop),
-                   snow: r(snow), ice: r(ice), vis: r(vis), dir: r(dir), wx: wx.get(t) || [] });
+                   snow: r(snow), ice: r(ice), vis: r(vis), dir: r(dir), sky: r(sky), wx: wx.get(t) || [] });
     }
     const data = { updated: g.updateTime, hours };
     cacheSet(key, data);
@@ -258,3 +259,39 @@ export function weatherForLeg(leg, grids, alerts, win, rules, placeName) {
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 export { clock };
+
+// ---------- right now ----------
+
+// The forecast hour we're in.
+export function currentHour(grid, now = Date.now()) {
+  const hrs = grid?.hours || [];
+  let best = null;
+  for (const h of hrs) if (h.t <= now && (!best || h.t > best.t)) best = h;
+  return best;
+}
+
+// A small picture of the weather: 1-3 snowflakes or raindrops by how heavy,
+// otherwise sun/clouds (moon at night). Returns { icon, words }.
+export function nowIcon(h, dark, rules) {
+  if (!h) return { icon: "…", words: "no forecast" };
+  const w = h.wx || [];
+  const likely = (x) => !/chance/.test(x.chance || "") || (h.pop ?? 0) >= rules.weather.min_precip_chance;
+  const heavy = (x, amount) => (x?.intensity === "heavy" || amount > 0.5) ? 3 : (x?.intensity === "moderate" || amount > 0.2) ? 2 : 1;
+  const snow = w.find((x) => /snow|flurr/.test(x.what) && likely(x));
+  const rain = w.find((x) => /rain|drizzle|showers|thunder/.test(x.what) && likely(x));
+  if (snow || (h.snow ?? 0) > 0.05) {
+    const n = heavy(snow, h.snow ?? 0);
+    return { icon: "❄".repeat(n), words: ["light snow", "snow", "heavy snow"][n - 1] };
+  }
+  if (rain) {
+    const n = heavy(rain, 0);
+    const freezing = /freezing/.test(rain.what);
+    return { icon: "💧".repeat(n), words: (freezing ? "freezing " : "") + ["light rain", "rain", "heavy rain"][n - 1] };
+  }
+  const sky = h.sky ?? 50;
+  if (sky < 15) return { icon: dark ? "☾" : "☀", words: "clear" };
+  if (sky < 40) return { icon: dark ? "☾" : "🌤", words: "mostly clear" };
+  if (sky < 70) return { icon: "⛅", words: "partly cloudy" };
+  if (sky < 90) return { icon: "🌥", words: "mostly cloudy" };
+  return { icon: "☁", words: "cloudy" };
+}

@@ -167,3 +167,8 @@ input[type="text"] {
 /* home picker + drive home */
 .home-row { display: flex; align-items: center; gap: .6rem; margin-top: .7rem; font-size: .92rem; color: var(--quiet); }
 .home-row select { width: auto; flex: 1; max-width: 14rem; padding: .35rem .5rem; }
+
+/* weather right now, under the title */
+.now { display: flex; align-items: center; gap: .6rem; margin: .2rem 0 .5rem; font-size: .95rem; }
+.now > span:last-child { flex: 1; min-width: 0; }
+.now-icon { font-size: 1.5rem; line-height: 1; letter-spacing: -.1em; }

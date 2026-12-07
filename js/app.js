@@ -1,5 +1,5 @@
 import { reportsForLeg, reportsNearTown, roadBase, sensorsNear, camerasForLeg, camerasNearTown, miles, bearing, LEVELS, worse } from "./roads.js?v=dev";
-import { gridHours, activeAlerts, weatherForLeg, windowFor, clock } from "./weather.js?v=dev";
+import { gridHours, activeAlerts, weatherForLeg, windowFor, clock, currentHour, nowIcon } from "./weather.js?v=dev";
 import { sunTimes } from "./sun.js?v=dev";
 import { parseSheet, stopsFromSheet, guessHub } from "./sheet.js?v=dev";
 import { buildLeg, savedBuiltLegs, nwsPoint } from "./legbuild.js?v=dev";
@@ -256,6 +256,82 @@ function ensureLeg(a, b) {
 
 let editing = null;   // { stops: [...] } while the edit screen is open
 
+// ---------- weather right now (top of the page) ----------
+// At the phone's location if Ty turned that on (remembered), otherwise at the
+// route's hub. One line: icon, temperature, wind, where.
+
+const nowState = { loc: null, locAt: 0, locPt: null, locKey: "", asking: false, err: "" };
+
+function getLocation() {
+  if (nowState.asking || (nowState.loc && Date.now() - nowState.locAt < 15 * 60000)) return;
+  if (!navigator.geolocation) { nowState.err = "This browser can't share location."; return; }
+  nowState.asking = true;
+  navigator.geolocation.getCurrentPosition(
+    (p) => {
+      nowState.asking = false; nowState.err = "";
+      nowState.loc = { lat: p.coords.latitude, lon: p.coords.longitude }; nowState.locAt = Date.now();
+      const key = `${nowState.loc.lat.toFixed(2)},${nowState.loc.lon.toFixed(2)}`;
+      if (key !== nowState.locKey) {
+        nowState.locKey = key; nowState.locPt = JSON.parse(store(`locpt:${key}`) || "null");
+        if (!nowState.locPt) nwsPoint(nowState.loc.lon, nowState.loc.lat)
+          .then((g) => { nowState.locPt = { ...g, lat: nowState.loc.lat, lon: nowState.loc.lon }; store(`locpt:${key}`, JSON.stringify(nowState.locPt)); renderNow(); })
+          .catch(() => { nowState.err = "Couldn't get the forecast for your location."; renderNow(); });
+      }
+      renderNow();
+    },
+    (e) => {
+      nowState.asking = false;
+      nowState.err = e.code === 1 ? "Location is blocked for this site. Showing the hub instead." : "Couldn't find your location. Showing the hub instead.";
+      if (e.code === 1) store("useLoc", "0");
+      renderNow();
+    },
+    { enableHighAccuracy: false, timeout: 10000, maximumAge: 15 * 60000 },
+  );
+}
+
+function renderNow() {
+  const el = $("now");
+  const route = routes?.find((r) => r.id === $("route").value);
+  if (!el || !route) return;
+  const useLoc = store("useLoc") === "1";
+  if (useLoc) getLocation();
+  let pt = null, label = "";
+  if (useLoc && nowState.locPt) {
+    pt = nowState.locPt;
+    const near = placeName({ ...pt, mi: 0 });
+    label = /^mile/.test(near) ? "your location" : `near ${near} (your location)`;
+  } else {
+    pt = townPoint(towns[route.hub]);
+    label = towns[route.hub].name;
+  }
+  const toggle = useLoc
+    ? ` <button class="linkish" id="now-hub">use the hub instead</button>`
+    : ` <button class="linkish" id="now-loc">📍 Use my location</button>`;
+  const k = pt && `${pt.office}/${pt.x},${pt.y}`;
+  const grid = k && wxState.grids.get(k);
+  if (pt && !grid && !wxState.pending.has(k) && !wxState.failed.has(k)) {
+    wxState.pending.add(k);
+    gridHours(pt.office, pt.x, pt.y).then((g) => wxState.grids.set(k, g)).catch(() => wxState.failed.add(k))
+      .finally(() => { wxState.pending.delete(k); renderNow(); });
+  }
+  const h = currentHour(grid);
+  if (!h) {
+    el.innerHTML = `<span class="quiet">${useLoc && !nowState.locPt && !nowState.err ? "Finding your location…" : "Checking the weather…"}</span>${toggle}`;
+  } else {
+    const sun = sunTimes(new Date(), pt.lat, pt.lon);
+    const dark = Date.now() < sun.light || Date.now() >= sun.dark;
+    const ic = nowIcon(h, dark, rules);
+    const wind = Math.round(h.wind ?? 0), gust = Math.round(h.gust ?? 0);
+    el.innerHTML = `<span class="now-icon" aria-hidden="true">${ic.icon}</span>
+      <span><b>${Math.round(h.temp)}°F</b> · ${ic.words} · wind ${wind}${gust > wind + 5 ? `, gusts ${gust}` : ""} mph
+      <span class="quiet">· ${esc(label)}</span>${toggle}</span>`;
+  }
+  if (nowState.err && !useLoc) el.innerHTML += `<div class="quiet">${esc(nowState.err)}</div>`;
+  const a = $("now-loc"), b = $("now-hub");
+  if (a) a.onclick = () => { store("useLoc", "1"); nowState.err = ""; nowState.locAt = 0; renderNow(); };
+  if (b) b.onclick = () => { store("useLoc", "0"); renderNow(); };
+}
+
 // A small notice at the top while it's dark at the hub: from dusk (civil, sun
 // 6 degrees down) until first light the next morning.
 function renderDark(hub) {
@@ -306,6 +382,7 @@ function render() {
   camList = [];
   const route = routes.find((r) => r.id === $("route").value);
   renderDark(towns[route.hub]);
+  renderNow();
   const cur = currentStops(route, day);
   const trip = cur.stops.length ? [route.hub, ...cur.stops, route.hub] : [route.hub];
   const out = [];
