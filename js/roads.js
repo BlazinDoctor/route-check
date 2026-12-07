@@ -193,3 +193,51 @@ export function sensorsNear(pts, sensors, rules, radius) {
   }
   return out.sort((a, b) => a.mi - b.mi);
 }
+
+// ---------- cameras ----------
+
+const DIR_DEG = { North: 0, East: 90, South: 180, West: 270 };
+
+// Compass bearing from a to b, degrees.
+function bearing(a, b) {
+  const r = Math.PI / 180;
+  const y = Math.sin((b[0] - a[0]) * r) * Math.cos(b[1] * r);
+  const x = Math.cos(a[1] * r) * Math.sin(b[1] * r) - Math.sin(a[1] * r) * Math.cos(b[1] * r) * Math.cos((b[0] - a[0]) * r);
+  return (Math.atan2(y, x) / r + 360) % 360;
+}
+
+// NDDOT camera sites within `radius` miles of a leg, in driving order. Each
+// site's views are sorted so the one looking the way you're driving comes first.
+export function camerasForLeg(leg, cameras, reverse = false, radius = 1) {
+  const line = reverse ? [...leg.line].reverse() : leg.line;
+  const n = Math.max(1, line.length - 1);
+  const out = [];
+  for (const c of cameras || []) {
+    let best = Infinity, idx = 0;
+    line.forEach((p, i) => { const d = miles(p, [c.lon, c.lat]); if (d < best) { best = d; idx = i; } });
+    if (best > radius) continue;
+    const heading = bearing(line[Math.max(0, idx - 1)], line[Math.min(line.length - 1, idx + 1)]);
+    out.push(withViews(c, heading, (leg.miles * idx) / n));
+  }
+  return out.sort((a, b) => a.mi - b.mi);
+}
+
+// Camera sites within `radius` miles of a town (no driving direction).
+export function camerasNearTown(town, cameras, radius = 5) {
+  return (cameras || [])
+    .map((c) => ({ c, d: miles([town.lon, town.lat], [c.lon, c.lat]) }))
+    .filter((x) => x.d <= radius).sort((a, b) => a.d - b.d)
+    .map((x) => withViews(x.c, null, x.d));
+}
+
+function withViews(c, heading, mi) {
+  const angle = (dir) => {
+    if (heading == null || !(dir in DIR_DEG)) return dir === "Pavement" ? 999 : 500;
+    const d = Math.abs(DIR_DEG[dir] - heading) % 360;
+    return Math.min(d, 360 - d);
+  };
+  const views = (c.views || []).filter((v) => v.url).sort((a, b) => angle(a.dir) - angle(b.dir));
+  // "Ray - West (US 2 MP 51.3) - NDDOT" -> place "Ray", road "US 2 MP 51.3"
+  const m = /^(.*?) - .*?\((.*?)\)/.exec(views[0]?.name || "");
+  return { place: m ? m[1] : c.region, road: m ? m[2] : "", lat: c.lat, lon: c.lon, mi, views };
+}

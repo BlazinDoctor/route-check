@@ -45,6 +45,10 @@
     "very_low_grip": 0.4
   },
 
+  "cameras": {
+    "near_leg_miles": 1
+  },
+
   "match": {
     "near_leg_miles": 0.5,
     "min_overlap_named_miles": 1.0,

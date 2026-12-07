@@ -1,4 +1,4 @@
-import { reportsForLeg, reportsNearTown, roadBase, sensorsNear, miles, LEVELS, worse } from "./roads.js";
+import { reportsForLeg, reportsNearTown, roadBase, sensorsNear, camerasForLeg, camerasNearTown, miles, LEVELS, worse } from "./roads.js";
 import { gridHours, activeAlerts, weatherForLeg, windowFor, clock } from "./weather.js";
 import { sunTimes } from "./sun.js";
 import { buildLeg, savedBuiltLegs, nwsPoint } from "./legbuild.js";
@@ -239,6 +239,7 @@ function renderDark(hub) {
 
 function render() {
   if (editing) return renderEditor();
+  camList = [];
   const route = routes.find((r) => r.id === $("route").value);
   renderDark(towns[route.hub]);
   const cur = currentStops(route, day);
@@ -271,7 +272,8 @@ function render() {
     const level = combine(roadLv(rep), wx.level, sens);
     lift(level);
     if (level === "good" && roadCounts && roadUnverified(rep)) unverified = true;
-    out.push(legCard(`In and around ${esc(town.name)}`, "Roads within 5 miles of town", level, rep, wx, sens, 0));
+    const cams = roads ? camerasNearTown(town, roads.cameras, rules.match.in_town_radius_miles) : [];
+    out.push(legCard(`In and around ${esc(town.name)}`, "Roads within 5 miles of town", level, rep, wx, sens, 0, null, false, cams));
   } else {
     for (let i = 1; i < trip.length; i++) {
       const a = trip[i - 1], b = trip[i];
@@ -300,7 +302,8 @@ function render() {
       lift(level);
       if (level === "good" && roadCounts && roadUnverified(rep)) unverified = true;
       const sub = `${esc(roadNames(leg, rep))} · ${Math.round(leg.miles)} mi · about ${driveTime(leg.miles)}`;
-      out.push(legCard(title, sub, level, rep, wx, sens, i, leg, reverse));
+      const cams = roads ? camerasForLeg(leg, roads.cameras, reverse, rules.cameras.near_leg_miles) : [];
+      out.push(legCard(title, sub, level, rep, wx, sens, i, leg, reverse, cams));
     }
   }
 
@@ -332,6 +335,7 @@ function render() {
   for (const b of $("trip").querySelectorAll("[data-retry]")) {
     b.onclick = (e) => { e.stopPropagation(); building.delete(b.dataset.retry); render(); };
   }
+  for (const b of $("trip").querySelectorAll("[data-cam]")) b.onclick = () => openViewer(+b.dataset.cam);
   for (const b of $("trip").querySelectorAll("[data-wx-retry]")) {
     b.onclick = (e) => { e.stopPropagation(); wxState.failed.clear(); wxState.alertsFailed = false; render(); };
   }
@@ -493,7 +497,53 @@ function renderEditor() {
   $("reset").onclick = () => { editing.stops = originalStops(route, day); redraw(); };
 }
 
-function legCard(title, sub, level, rep, wx, sens, i, leg, reverse) {
+// ---------- cameras ----------
+
+let camList = [];    // every camera site shown on screen, for the viewer's next/back
+// NDDOT refreshes the pictures every few minutes; a 5-minute stamp keeps the
+// phone from showing a stale copy it cached earlier.
+const freshUrl = (url) => `${url}${url.includes("?") ? "&" : "?"}t=${Math.floor(Date.now() / 300000)}`;
+// With Android's Data Saver on, pictures wait for a tap instead of loading by themselves.
+const saveData = !!navigator.connection?.saveData;
+
+function cameraStrip(cams) {
+  if (!cams.length) return "";
+  return `<div class="cams" aria-label="Road cameras">` + cams.map((c) => {
+    const k = camList.push(c) - 1;
+    const v = c.views[0];
+    return `<button class="cam" data-cam="${k}" aria-label="Camera at ${esc(c.place)}, open full picture">
+      ${saveData ? `<span class="cam-ph">📷</span>` : `<img src="${esc(freshUrl(v.url))}" alt="" loading="lazy" decoding="async">`}
+      <span class="cam-cap">${esc(c.place)}${c.road ? ` · ${esc(c.road)}` : ""}</span>
+    </button>`;
+  }).join("") + "</div>";
+}
+
+let viewer = { k: 0, v: 0 };
+function openViewer(k, v = 0) {
+  viewer = { k, v };
+  const c = camList[k], view = c.views[v];
+  $("viewer-img").src = freshUrl(view.url);
+  $("viewer-img").alt = view.name || c.place;
+  $("viewer-title").textContent = `${c.place}${c.road ? ` · ${c.road}` : ""}`;
+  $("viewer-views").innerHTML = c.views.map((x, i) =>
+    `<button class="chip${i === v ? " on" : ""}" data-v="${i}">${esc(x.dir || `View ${i + 1}`)}</button>`).join("");
+  for (const b of $("viewer-views").querySelectorAll("button")) b.onclick = () => openViewer(k, +b.dataset.v);
+  $("viewer-prev").disabled = k === 0;
+  $("viewer-next").disabled = k === camList.length - 1;
+  $("viewer").hidden = false;
+  document.body.classList.add("noscroll");
+}
+function closeViewer() { $("viewer").hidden = true; $("viewer-img").src = ""; document.body.classList.remove("noscroll"); }
+
+function setupViewer() {
+  $("viewer-close").onclick = closeViewer;
+  $("viewer-prev").onclick = () => openViewer(viewer.k - 1);
+  $("viewer-next").onclick = () => openViewer(viewer.k + 1);
+  $("viewer").onclick = (e) => { if (e.target.id === "viewer") closeViewer(); };
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("viewer").hidden) closeViewer(); });
+}
+
+function legCard(title, sub, level, rep, wx, sens, i, leg, reverse, cams = []) {
   const key = leg ? `${leg.id}|${reverse ? "r" : "f"}` : `town|${i}`;
   const wxLine = wx.loading && !wx.why ? "Checking the forecast…"
     : wx.failed && !wx.why ? `Forecast couldn't be loaded. <button class="linkish" data-wx-retry>Retry</button>`
@@ -512,6 +562,7 @@ function legCard(title, sub, level, rep, wx, sens, i, leg, reverse) {
         </div>
         <span class="chev" aria-hidden="true">›</span>
       </div>
+      ${cameraStrip(cams)}
       <div class="leg-body">
         ${warningList(wx)}
         <h4>Weather along the road</h4>
@@ -596,6 +647,7 @@ async function start() {
     return;
   }
   await loadRoads();
+  setupViewer();
   renderPickers();
   render();
   // refresh road reports every 5 minutes while the page is open

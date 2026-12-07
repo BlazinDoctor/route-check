@@ -115,3 +115,23 @@ input[type="search"] {
 /* good, but only on old road reports: grey instead of green */
 .lv-goodold { color: var(--quiet); border-style: dashed; }
 .old { color: var(--quiet); }
+
+/* camera strip under each leg */
+.cams { display: flex; gap: .5rem; overflow-x: auto; padding: 0 0 .8rem; margin-top: -.2rem; scrollbar-width: thin; }
+.cam {
+  flex: 0 0 auto; width: 8.5rem; padding: 0; background: var(--bg); color: var(--text); font: inherit;
+  border: 1px solid var(--border); border-radius: .5rem; overflow: hidden; cursor: pointer; text-align: left;
+}
+.cam img, .cam-ph { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: #0d0f12; }
+.cam-ph { display: grid; place-items: center; font-size: 1.4rem; color: var(--quiet); }
+.cam-cap { display: block; padding: .25rem .4rem; font-size: .75rem; color: var(--quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* full-size camera viewer */
+.viewer { position: fixed; inset: 0; z-index: 50; background: rgba(8, 9, 11, .92); display: flex; align-items: center; justify-content: center; padding: .75rem; }
+.viewer[hidden] { display: none; }
+.viewer-box { width: 100%; max-width: 48rem; max-height: 100%; overflow-y: auto; background: var(--panel); border: 1px solid var(--border); border-radius: .75rem; padding: .75rem; }
+.viewer-top { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .5rem; }
+#viewer-img { display: block; width: 100%; height: auto; border-radius: .4rem; background: #0d0f12; min-height: 8rem; }
+.viewer-views { display: flex; flex-wrap: wrap; gap: .4rem; margin: .6rem 0; }
+.viewer-nav { display: flex; justify-content: space-between; gap: .5rem; }
+body.noscroll { overflow: hidden; }

@@ -45,5 +45,21 @@
     <p class="quiet"><a href="tools/map.html">Map of saved routes</a></p>
   </section>
 </main>
+
+<div id="viewer" class="viewer" hidden role="dialog" aria-modal="true" aria-labelledby="viewer-title">
+  <div class="viewer-box">
+    <div class="viewer-top">
+      <b id="viewer-title"></b>
+      <button id="viewer-close" class="icon" aria-label="Close">✕</button>
+    </div>
+    <img id="viewer-img" alt="">
+    <div id="viewer-views" class="viewer-views"></div>
+    <div class="viewer-nav">
+      <button id="viewer-prev" class="btn">‹ Previous camera</button>
+      <button id="viewer-next" class="btn">Next camera ›</button>
+    </div>
+    <p class="quiet">Live picture from NDDOT, refreshed every few minutes.</p>
+  </div>
+</div>
 </body>
 </html>
