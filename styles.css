@@ -186,3 +186,13 @@ input[type="text"] {
 .headsup.ask .ed-actions { margin: .5rem 0 0; }
 .log-list { margin: .4rem 0 0 1rem; padding: 0; font-size: .85rem; }
 details summary { cursor: pointer; color: var(--accent); margin-top: .3rem; }
+.log-grid { border-collapse: collapse; margin: .6rem 0 .4rem; font-size: .85rem; width: 100%; max-width: 24rem; }
+.log-grid th { font-weight: 600; color: var(--quiet); padding: .25rem .3rem; text-align: center; }
+.log-grid tr > th:first-child { text-align: left; white-space: nowrap; }
+.log-grid td { text-align: center; padding: .4rem .2rem; border: 1px solid var(--border); color: var(--text); font-weight: 600; }
+.log-grid td.ok { background: #16241c; }
+.log-grid td.over { background: #221d12; }
+.log-grid td.under { background: #26161a; }
+.log-grid td.has.ok { background: #1f3a2a; }
+.log-grid td.has.over { background: #3a3018; }
+.log-grid td.has.under { background: #4a2228; }

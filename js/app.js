@@ -548,9 +548,12 @@ function coldest(wx) {
 // ---------- how-did-it-go log ----------
 // "roadlog": { "2026-12-07|3164": { date, route, day, said, answer } }
 // said: the trip's rating the last time it was checked that morning (before noon).
-// answer: fine / rough / bad, from Ty after the drive. Compared to tune the rules.
+// answer: fine / rough / bad / horrible (or skip), from Ty after the drive. Compared to tune the rules.
 
-const LOG_RANK = { good: 0, goodold: 0, caution: 1, bad: 2, dontgo: 2, fine: 0, rough: 1 };
+// app levels and Ty's answers on the same 0-3 scale
+const LOG_RANK = { good: 0, goodold: 0, caution: 1, bad: 2, dontgo: 3, fine: 0, rough: 1, horrible: 3 };
+const APP_ROWS = [["good", "Good"], ["caution", "Caution"], ["bad", "Bad"], ["dontgo", "Don't go"]];
+const YOU_COLS = [["fine", "Fine"], ["rough", "Rough"], ["bad", "Bad"], ["horrible", "Horrible"]];
 
 function logSnapshot(route, level, isToday) {
   if (!isToday || !level) return;
@@ -583,6 +586,7 @@ function logQuestion() {
       <button class="btn" data-answer="fine">🙂 Fine</button>
       <button class="btn" data-answer="rough">😐 Rough</button>
       <button class="btn" data-answer="bad">😬 Bad</button>
+      <button class="btn" data-answer="horrible">☠️ Horrible</button>
       <button class="linkish" data-answer="skip">Skip</button>
     </div></div>`;
 }
@@ -605,13 +609,28 @@ function renderLogTally() {
   const rows = Object.values(loadObj("roadlog")).filter((e) => e.answer && e.answer !== "skip").sort((a, b) => (a.date < b.date ? 1 : -1));
   if (!rows.length) { el.innerHTML = "No drives rated yet. After a day's drive the app asks how the roads were; your answers show here."; return; }
   let match = 0, cautious = 0, missed = 0;
+  const grid = {};
   for (const e of rows) {
+    const app = e.said === "goodold" ? "good" : e.said;
+    grid[`${app}|${e.answer}`] = (grid[`${app}|${e.answer}`] || 0) + 1;
     const d = LOG_RANK[e.said] - LOG_RANK[e.answer];
     if (d === 0) match++; else if (d > 0) cautious++; else missed++;
   }
+  const cell = (r, c) => {
+    const n = grid[`${r}|${c}`] || 0;
+    const d = LOG_RANK[r] - LOG_RANK[c];
+    const cls = d === 0 ? "ok" : d > 0 ? "over" : "under";
+    return `<td class="${cls}${n ? " has" : ""}">${n || ""}</td>`;
+  };
   el.innerHTML = `<b>${rows.length} drive${rows.length > 1 ? "s" : ""} rated</b> · matched ${match} · app too cautious ${cautious} · app missed it ${missed}
-    <details><summary>Show the log</summary><ul class="log-list">${rows.map((e) =>
-      `<li>${esc(e.date)} ${DAY_NAMES[e.day] || ""} · route ${esc(e.route)} · app: ${LEVEL[e.said]?.label || e.said} · you: ${esc(e.answer)}</li>`).join("")}</ul></details>`;
+    <table class="log-grid">
+      <tr><th></th><th colspan="4">You said</th></tr>
+      <tr><th>App said</th>${YOU_COLS.map(([, l]) => `<th>${l}</th>`).join("")}</tr>
+      ${APP_ROWS.map(([r, l]) => `<tr><th>${l}</th>${YOU_COLS.map(([c]) => cell(r, c)).join("")}</tr>`).join("")}
+    </table>
+    <span class="quiet">Green: you agreed. Amber: the app warned more than needed. Red: the roads were worse than it said.</span>
+    <details><summary>Show every drive</summary><ul class="log-list">${rows.map((e) =>
+      `<li>${esc(e.date)} ${DAY_NAMES[e.day] || ""} · route ${esc(e.route)} · app: ${LEVEL[e.said]?.label || e.said}${e.said === "goodold" ? " (old reports)" : ""} · you: ${esc(e.answer)}</li>`).join("")}</ul></details>`;
 }
 
 // ---------- heads-up boxes (cold, storm this week) ----------
