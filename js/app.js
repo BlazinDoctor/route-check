@@ -1,7 +1,8 @@
-import { reportsForLeg, reportsNearTown, roadBase, sensorsNear, camerasForLeg, camerasNearTown, miles, LEVELS, worse } from "./roads.js";
-import { gridHours, activeAlerts, weatherForLeg, windowFor, clock } from "./weather.js";
-import { sunTimes } from "./sun.js";
-import { buildLeg, savedBuiltLegs, nwsPoint } from "./legbuild.js";
+import { reportsForLeg, reportsNearTown, roadBase, sensorsNear, camerasForLeg, camerasNearTown, miles, LEVELS, worse } from "./roads.js?v=dev";
+import { gridHours, activeAlerts, weatherForLeg, windowFor, clock } from "./weather.js?v=dev";
+import { sunTimes } from "./sun.js?v=dev";
+import { parseSheet } from "./sheet.js?v=dev";
+import { buildLeg, savedBuiltLegs, nwsPoint } from "./legbuild.js?v=dev";
 
 const DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 const DAY_NAMES = { mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri", sat: "Sat", sun: "Sun" };
@@ -15,6 +16,7 @@ const LEVEL = {
   goodold: { label: "Good", sym: "✓", sr: "Good, but not checked recently" },
 };
 const WORK_DAYS = ["mon", "tue", "thu", "fri"];
+const FULL_DAY = { mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday" };
 // Ordering site for a route, e.g. route 3165 -> routeEnvId=523165
 const ORDER_URL = "https://bbu-ion.com/route-report?routeEnvId=52{route}";
 const DIRS = { N: "northbound", S: "southbound", E: "eastbound", W: "westbound" };
@@ -89,7 +91,8 @@ function renderPickers() {
     "</optgroup>").join("");
   const saved = store("route");
   sel.value = routes.some((r) => r.id === saved) ? saved : routes[0].id;
-  sel.onchange = () => { editing = null; store("route", sel.value); renderDays(); render(); };
+  sel.onchange = () => { editing = null; sheetEditing = null; store("route", sel.value); renderDays(); render(); };
+  $("sheet-btn").onclick = openSheet;
   renderDays();
 }
 
@@ -97,7 +100,8 @@ let day = null;
 function renderDays() {
   const route = routes.find((r) => r.id === $("route").value);
   // Ty's work days always show; any other day (e.g. a Saturday) only if a route has a trip saved for it
-  const days = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"].filter((d) => WORK_DAYS.includes(d) || route.trips[d]);
+  const sheetDays = Object.keys(sheetFor(route, "mon")?.days || {});
+  const days = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"].filter((d) => WORK_DAYS.includes(d) || route.trips[d] || sheetDays.includes(d));
   const today = DAYS[new Date().getDay()];
   if (!days.includes(day)) {
     // today if it's a work day, otherwise the next one (Sunday -> Monday, Wednesday -> Thursday)
@@ -195,10 +199,38 @@ function originalStops(route, d) {
 }
 
 // Which stops apply for this route and day, and where they came from.
+// ---------- route sheets ----------
+// "sheets": { "3168": { text, keep, week: "2026-12-07" } }
+// A sheet is for one work week (Mon-Sat) unless kept. On Sunday it counts for the coming week.
+
+function weekKey(date) {
+  const d = new Date(date);
+  const back = d.getDay() === 0 ? -1 : d.getDay() - 1;     // Sunday belongs to the week ahead
+  d.setDate(d.getDate() - back);
+  return dateKey(d);
+}
+
+const parsedSheets = new Map();
+function routeTownIds(route) { return [...new Set(Object.values(route.trips).flat())]; }
+
+// The sheet that applies to this route on this day, parsed, or null.
+function sheetFor(route, d) {
+  const sh = loadObj("sheets")[route.id];
+  if (!sh || !sh.text) return null;
+  if (!sh.keep && sh.week !== weekKey(nextDate(d))) return null;
+  const key = `${route.id}|${sh.text.length}|${sh.text.slice(0, 40)}`;
+  if (!parsedSheets.has(key)) parsedSheets.set(key, parseSheet(sh.text, towns, routeTownIds(route)));
+  return { ...parsedSheets.get(key), keep: sh.keep };
+}
+
 function currentStops(route, d) {
   const k = `${route.id}|${d}`;
   const once = loadObj("once")[k];
   if (once && once.date === dateKey(nextDate(d))) return { stops: once.stops, from: "once", date: once.date };
+  const sheet = sheetFor(route, d);
+  if (sheet?.days[d]?.towns.length) {
+    return { stops: sheet.days[d].towns.map((t) => t.id).filter((id) => id !== route.hub), from: "sheet", keep: sheet.keep };
+  }
   const edit = loadObj("edits")[k];
   if (edit) return { stops: edit, from: "edit" };
   return { stops: originalStops(route, d), from: route.trips[d] ? "routes" : "none" };
@@ -238,6 +270,7 @@ function renderDark(hub) {
 }
 
 function render() {
+  if (sheetEditing) return renderSheetEditor();
   if (editing) return renderEditor();
   camList = [];
   const route = routes.find((r) => r.id === $("route").value);
@@ -251,6 +284,17 @@ function render() {
     out.push(`<p class="quiet note">Changed for ${DAY_NAMES[day]} ${cur.date.slice(5).replace("-", "/")} only. <button class="linkish" id="undo">Undo</button></p>`);
   } else if (cur.from === "edit") {
     out.push(`<p class="quiet note">Changed on this phone for every ${DAY_NAMES[day]}. <button class="linkish" id="undo">Undo</button></p>`);
+  }
+  const sheet = sheetFor(route, day);
+  const sd = sheet?.days[day];
+  const storesAt = (id) => sd?.towns.find((t) => t.id === id)?.stores || [];
+  if (sd) {
+    const map = sd.map || sheet.map;
+    out.push(`<div class="sheet-note">
+      <span class="quiet">${cur.from === "sheet" ? `From ${sheet.keep ? "the saved" : "this week's"} route sheet` : "Route sheet notes"}</span>
+      ${map ? `<a class="btn small" href="${esc(map)}" target="_blank" rel="noopener">🗺 Open ${FULL_DAY[day]}’s map ↗</a>` : ""}
+      ${[...sheet.notes, ...sd.notes].map((n) => `<div class="day-note">• ${linkify(n)}</div>`).join("")}
+    </div>`);
   }
   let tripLevel = null, totalMi = 0, unverified = false;
   const date = nextDate(day);
@@ -273,7 +317,8 @@ function render() {
     lift(level);
     if (level === "good" && roadCounts && roadUnverified(rep)) unverified = true;
     const cams = roads ? camerasNearTown(town, roads.cameras, rules.match.in_town_radius_miles) : [];
-    out.push(legCard(`In and around ${esc(town.name)}`, "Roads within 5 miles of town", level, rep, wx, sens, 0, null, false, cams));
+    out.push(legCard(`In and around ${esc(town.name)}`, "Roads within 5 miles of town", level, rep, wx, sens, 0, null, false, cams,
+      stopsLine(town.name, storesAt(town.id))));
   } else {
     for (let i = 1; i < trip.length; i++) {
       const a = trip[i - 1], b = trip[i];
@@ -303,7 +348,8 @@ function render() {
       if (level === "good" && roadCounts && roadUnverified(rep)) unverified = true;
       const sub = `${esc(roadNames(leg, rep))} · ${Math.round(leg.miles)} mi · about ${driveTime(leg.miles)}`;
       const cams = roads ? camerasForLeg(leg, roads.cameras, reverse, rules.cameras.near_leg_miles) : [];
-      out.push(legCard(title, sub, level, rep, wx, sens, i, leg, reverse, cams));
+      const extra = (i === 1 ? stopsLine(`Start in ${towns[a].name}`, storesAt(a)) : "") + stopsLine(towns[b].name, b === route.hub && i === trip.length - 1 ? [] : storesAt(b));
+      out.push(legCard(title, sub, level, rep, wx, sens, i, leg, reverse, cams, extra));
     }
   }
 
@@ -419,6 +465,75 @@ function placeName(pt) {
     if (d < bd) { bd = d; best = t; }
   }
   return best ? best.name : `mile ${Math.round(pt.mi)}`;
+}
+
+// ---------- the route sheet screen ----------
+
+let sheetEditing = null;   // { text } while the route sheet screen is open
+
+function sheetPreview(route, text) {
+  if (!text.trim()) return '<p class="quiet">Nothing pasted yet.</p>';
+  const r = parseSheet(text, towns, routeTownIds(route));
+  const order = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"].filter((d) => r.days[d]);
+  if (!order.length) return '<p class="warn">No day names found. Put "Monday", "Tuesday"… on their own line above each day\'s stores.</p>';
+  let h = order.map((d) => {
+    const dd = r.days[d];
+    return `<div class="pv-day"><b>${DAY_NAMES[d]}</b>${dd.map || r.map ? ' <span class="quiet">· map link ✓</span>' : ""}<br>
+      ${dd.towns.length ? dd.towns.map((t) => `${esc(t.name)}${t.stores.length ? ` <span class="quiet">(${t.stores.map((s) => esc(s.name)).join(", ")})</span>` : ""}`).join(" → ") : '<span class="quiet">no stops</span>'}
+      ${dd.notes.map((n) => `<div class="quiet">• ${esc(n)}</div>`).join("")}</div>`;
+  }).join("");
+  if (r.notes.length) h += `<div class="pv-day"><b>Notes for every day</b>${r.notes.map((n) => `<div class="quiet">• ${esc(n)}</div>`).join("")}</div>`;
+  if (r.storeList.length) h += `<p class="quiet">Plus a list of ${r.storeList.length} stores at the top.</p>`;
+  if (r.guessed.length) h += `<p class="warn">Read ${r.guessed.map((g) => `“${esc(g.from)}” as ${esc(g.to)}`).join(", ")}. Fix the sheet if that's wrong.</p>`;
+  if (r.unknown.length) h += `<p class="warn">Couldn't find a town in: ${r.unknown.map((u) => `“${esc(u)}”`).join(", ")}. These were kept as notes.</p>`;
+  return h;
+}
+
+function renderSheetEditor() {
+  const route = routes.find((r) => r.id === $("route").value);
+  const saved = loadObj("sheets")[route.id];
+  const valid = saved && (saved.keep || saved.week === weekKey(new Date()));
+  $("trip").innerHTML = `
+    <h3 class="ed-title">Route sheet for ${route.id}</h3>
+    <p class="quiet">Paste the week's list from the driver, as text or from a scanned sheet. Put each day's name on its own line, then one “Town - Store” per line. Links become that day's map, other lines become notes.</p>
+    <textarea id="sheet-text" rows="12" placeholder="Monday&#10;Bismarck - Costco&#10;Hazen - DG 20606&#10;Be in Beulah by 2">${esc(sheetEditing.text)}</textarea>
+    <h4>What the app read</h4>
+    <div id="sheet-preview">${sheetPreview(route, sheetEditing.text)}</div>
+    <div class="ed-actions">
+      <button class="btn primary" id="sheet-week">Use this week</button>
+      <button class="btn" id="sheet-keep">Keep using it every week</button>
+      <button class="btn" id="sheet-cancel">Cancel</button>
+    </div>
+    ${valid ? '<button class="linkish" id="sheet-remove">Remove the route sheet</button>' : ""}`;
+  let t;
+  $("sheet-text").oninput = (e) => {
+    sheetEditing.text = e.target.value;
+    clearTimeout(t);
+    t = setTimeout(() => { $("sheet-preview").innerHTML = sheetPreview(route, sheetEditing.text); }, 250);
+  };
+  const save = (keep) => {
+    const sheets = loadObj("sheets");
+    if (sheetEditing.text.trim()) sheets[route.id] = { text: sheetEditing.text, keep, week: weekKey(new Date()) };
+    else delete sheets[route.id];
+    saveObj("sheets", sheets);
+    sheetEditing = null; renderDays(); render();
+  };
+  $("sheet-week").onclick = () => save(false);
+  $("sheet-keep").onclick = () => save(true);
+  $("sheet-cancel").onclick = () => { sheetEditing = null; render(); };
+  if ($("sheet-remove")) $("sheet-remove").onclick = () => {
+    const sheets = loadObj("sheets"); delete sheets[route.id]; saveObj("sheets", sheets);
+    sheetEditing = null; renderDays(); render();
+  };
+}
+
+function openSheet() {
+  const route = routes.find((r) => r.id === $("route").value);
+  const saved = loadObj("sheets")[route.id];
+  editing = null;
+  sheetEditing = { text: saved && (saved.keep || saved.week === weekKey(new Date())) ? saved.text : "" };
+  render();
+  window.scrollTo(0, $("trip").offsetTop - 10);
 }
 
 // ---------- the edit screen ----------
@@ -543,7 +658,17 @@ function setupViewer() {
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("viewer").hidden) closeViewer(); });
 }
 
-function legCard(title, sub, level, rep, wx, sens, i, leg, reverse, cams = []) {
+function stopsLine(label, stores) {
+  if (!stores.length) return "";
+  return `<div class="line"><span class="tag">Stops</span> <b>${esc(label)}:</b> ${stores.map((s) => esc(s.name) + (s.note ? ` <span class="quiet">(${esc(s.note)})</span>` : "")).join(" · ")}</div>`;
+}
+
+// Turns links in a note into tappable links.
+function linkify(text) {
+  return esc(text).replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener">${u.length > 40 ? u.slice(0, 40) + "…" : u}</a>`);
+}
+
+function legCard(title, sub, level, rep, wx, sens, i, leg, reverse, cams = [], extra = "") {
   const key = leg ? `${leg.id}|${reverse ? "r" : "f"}` : `town|${i}`;
   const wxLine = wx.loading && !wx.why ? "Checking the forecast…"
     : wx.failed && !wx.why ? `Forecast couldn't be loaded. <button class="linkish" data-wx-retry>Retry</button>`
@@ -556,6 +681,7 @@ function legCard(title, sub, level, rep, wx, sens, i, leg, reverse, cams = []) {
         ${badge(level === "good" && rep.roadCounts && roadUnverified(rep) ? "goodold" : level)}
         <div class="leg-text"><b>${title}</b><br>
           <span class="quiet">${sub}</span>
+          ${extra}
           <div class="line"><span class="tag">Road now</span> ${legSummary(rep)}</div>
           <div class="line"><span class="tag">Weather</span> ${wxLine}</div>
           ${worstSensor ? `<div class="line"><span class="tag">Pavement</span> ${esc(cap(worstSensor.why))} at ${esc(worstSensor.name)}</div>` : ""}

@@ -3,7 +3,7 @@
 // sample points every ~20 miles, and each point's NWS grid and zone.
 // Built legs are kept on the phone so this only happens once per pair.
 
-import { miles } from "./roads.js";
+import { miles } from "./roads.js?v=dev";
 
 const OSRM = "https://router.project-osrm.org/route/v1/driving/";
 const SAMPLE_MILES = 20;

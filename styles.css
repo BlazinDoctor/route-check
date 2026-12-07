@@ -135,3 +135,16 @@ input[type="search"] {
 .viewer-views { display: flex; flex-wrap: wrap; gap: .4rem; margin: .6rem 0; }
 .viewer-nav { display: flex; justify-content: space-between; gap: .5rem; }
 body.noscroll { overflow: hidden; }
+
+/* route sheet */
+.route-links { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin-top: .4rem; }
+.route-links .order-link { margin-top: 0; }
+.route-links .btn.small { margin-top: 0; }
+textarea {
+  width: 100%; font: inherit; font-size: .92rem; color: var(--text); background: var(--bg);
+  border: 1px solid var(--border); border-radius: .5rem; padding: .55rem .6rem; resize: vertical;
+}
+.pv-day { padding: .45rem 0; border-bottom: 1px solid var(--border); font-size: .92rem; }
+.sheet-note { margin: 0 0 .6rem; padding: .55rem .7rem; border: 1px solid var(--border); border-radius: .5rem; }
+.sheet-note .btn.small { display: inline-block; margin: .2rem 0 .2rem .4rem; text-decoration: none; }
+.day-note { font-size: .92rem; margin-top: .3rem; }

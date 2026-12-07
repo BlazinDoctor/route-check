@@ -53,6 +53,15 @@ jobs:
           echo "$result"
           case "$result" in SKIPPED*) echo "deploy=no" >> "$GITHUB_OUTPUT";; *) echo "deploy=yes" >> "$GITHUB_OUTPUT";; esac
 
+      # stamp every script and stylesheet link with this commit, so a phone never
+      # mixes an old cached file with a new one after an update
+      - name: Stamp file versions
+        if: steps.fetch.outputs.deploy == 'yes'
+        run: |
+          v="${GITHUB_SHA::7}"
+          sed -i "s/?v=dev/?v=$v/g" index.html js/*.js
+          grep -c "?v=$v" index.html
+
       - uses: actions/configure-pages@v5
         if: steps.fetch.outputs.deploy == 'yes'
 
