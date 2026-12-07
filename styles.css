@@ -155,3 +155,8 @@ input[type="text"] {
 .linkish.danger { color: var(--bad); margin-top: .6rem; }
 .week-miles { margin-top: .6rem; font-size: .85rem; color: var(--quiet); }
 .week-miles b { color: var(--text); font-weight: 600; }
+
+/* stores at a stop: one per line */
+.store-list { list-style: none; margin: .25rem 0 0; padding: 0 0 0 .7rem; border-left: 2px solid var(--border); }
+.store-list li { padding: .12rem 0; }
+.store-note { color: var(--quiet); font-size: .85rem; }

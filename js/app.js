@@ -750,7 +750,9 @@ function setupViewer() {
 
 function stopsLine(label, stores) {
   if (!stores.length) return "";
-  return `<div class="line"><span class="tag">Stops</span> <b>${esc(label)}:</b> ${stores.map((s) => esc(s.name) + (s.note ? ` <span class="quiet">(${esc(s.note)})</span>` : "")).join(" · ")}</div>`;
+  // one store per line, so a long in-town list reads at a glance
+  return `<div class="line"><span class="tag">Stops</span> <b>${esc(label)}</b>
+    <ul class="store-list">${stores.map((s) => `<li>${esc(s.name)}${s.note ? `<div class="store-note">${esc(s.note)}</div>` : ""}</li>`).join("")}</ul></div>`;
 }
 
 // Turns links in a note into tappable links.
