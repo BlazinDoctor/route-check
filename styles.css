@@ -196,3 +196,12 @@ details summary { cursor: pointer; color: var(--accent); margin-top: .3rem; }
 .log-grid td.has.ok { background: #1f3a2a; }
 .log-grid td.has.over { background: #3a3018; }
 .log-grid td.has.under { background: #4a2228; }
+.store-go { color: var(--text); text-decoration: none; }
+.store-go span { color: var(--accent); font-size: .8rem; }
+.store-go:hover, .store-go:active { color: var(--accent); }
+.time-link { display: inline-block; margin: .5rem 0 0 .6rem; font-size: .88rem; }
+.record { margin-top: .45rem; font-size: .88rem; color: #e8d9a8; }
+.time-form { margin: 0 0 .8rem; padding: .7rem .8rem; border: 1px solid var(--accent); border-radius: .6rem; font-size: .92rem; }
+.time-row { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: .5rem; }
+.time-row label { display: flex; flex-direction: column; gap: .2rem; font-size: .8rem; color: var(--quiet); }
+.time-row input { font: inherit; font-size: .95rem; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: .4rem; padding: .35rem .4rem; color-scheme: dark; }

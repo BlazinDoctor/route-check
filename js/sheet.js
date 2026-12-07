@@ -28,6 +28,7 @@ const norm = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 function clean(line) {
   return line
     .replace(/^\s*(#{1,6}\s+|>\s*|[-*+•]\s+|\d+[.)]\s+)/, "")
+    .replace(/^\s*\[[ xX✓✔]?\]\s*/, "")          // checklist boxes: "[ ]Saint John School"
     .replace(/\*\*|__|~~|`/g, "")
     .replace(/^\*(.*)\*$/, "$1")
     .replace(/\s+/g, " ")
@@ -160,7 +161,7 @@ export function parseSheet(text, towns, prefer = [], hubId = null) {
 
     if (town && parts.length >= 2 && !looksLikeNote(parts[1])) {
       noteGuess(town);
-      const store = parts[1], note = parts.slice(2).join(" - ");
+      const store = parts[1].replace(/^\[[ xX✓✔]?\]\s*/, ""), note = parts.slice(2).join(" - ");
       if (day) addStop(day, town, store, note);
       else if (!out.storeList.some((s) => s.town === town.id && norm(s.store) === norm(store))) {
         out.storeList.push({ town: town.id, townName: town.name, store, note });

@@ -116,7 +116,7 @@ function renderDays() {
   $("days").innerHTML = days.map((d) =>
     `<button class="chip${d === day ? " on" : ""}" data-day="${d}" aria-pressed="${d === day}">` +
     `${DAY_NAMES[d]}${d === today ? " ·today" : ""}</button>`).join("");
-  for (const b of $("days").querySelectorAll("button")) b.onclick = () => { editing = null; homeAsked = false; day = b.dataset.day; renderDays(); render(); };
+  for (const b of $("days").querySelectorAll("button")) b.onclick = () => { editing = null; homeAsked = false; timeOpen = false; day = b.dataset.day; renderDays(); render(); };
 }
 
 function segmentList(rep) {
@@ -224,13 +224,27 @@ function sheetFor(route, d) {
   return { ...parsedSheets.get(key), keep: sh.keep };
 }
 
+// Schools are out for summer: stops with "School" in the name are skipped
+// June 15 - August 15 (by the date of the day being checked).
+const isSchool = (name) => /\bschool\b/i.test(name || "");
+function inSummer(date) {
+  const md = (date.getMonth() + 1) * 100 + date.getDate();
+  return md >= 615 && md <= 815;
+}
+function openStores(stores, date) {
+  return inSummer(date) ? stores.filter((s) => !isSchool(s.name)) : stores;
+}
+
 function currentStops(route, d) {
   const k = `${route.id}|${d}`;
   const once = loadObj("once")[k];
   if (once && once.date === dateKey(nextDate(d))) return { stops: once.stops, from: "once", date: once.date };
   const sheet = sheetFor(route, d);
   if (sheet?.days[d]?.towns.length) {
-    return { stops: sheet.days[d].towns.map((t) => t.id).filter((id) => id !== route.hub), from: "sheet", keep: sheet.keep };
+    const date = nextDate(d);
+    // a town whose only stops are schools drops off the trip in summer
+    const towns = sheet.days[d].towns.filter((t) => !t.stores.length || openStores(t.stores, date).length);
+    return { stops: towns.map((t) => t.id).filter((id) => id !== route.hub), from: "sheet", keep: sheet.keep };
   }
   const edit = loadObj("edits")[k];
   if (edit) return { stops: edit, from: "edit" };
@@ -395,12 +409,14 @@ function render() {
   }
   const sheet = sheetFor(route, day);
   const sd = sheet?.days[day];
-  const storesAt = (id) => sd?.towns.find((t) => t.id === id)?.stores || [];
+  const summer = inSummer(nextDate(day));
+  const storesAt = (id) => openStores(sd?.towns.find((t) => t.id === id)?.stores || [], nextDate(day));
+  const schoolsHidden = summer && sd ? sd.towns.reduce((n, t) => n + t.stores.filter((x) => isSchool(x.name)).length, 0) : 0;
   if (sd) {
     const maps = sd.maps?.length ? sd.maps : sd.map ? [sd.map] : sheet.map ? [sheet.map] : [];
     const storeCount = sd.towns.reduce((n, t) => n + t.stores.length, 0);
     out.push(`<div class="sheet-note">
-      <span class="quiet">${cur.from === "sheet" ? `From ${sheet.keep ? "the saved" : "this week's"} route sheet` : "Route sheet notes"}${storeCount ? ` · ${storeCount} stop${storeCount > 1 ? "s" : ""}` : ""}</span>
+      <span class="quiet">${cur.from === "sheet" ? `From ${sheet.keep ? "the saved" : "this week's"} route sheet` : "Route sheet notes"}${storeCount ? ` · ${storeCount - schoolsHidden} stop${storeCount - schoolsHidden === 1 ? "" : "s"}` : ""}${schoolsHidden ? ` · ${schoolsHidden} school${schoolsHidden > 1 ? "s" : ""} skipped for summer (Jun 15–Aug 15)` : ""}</span>
       ${maps.map((m, i) => `<a class="btn small" href="${esc(m)}" target="_blank" rel="noopener">🗺 ${maps.length > 1 ? `${FULL_DAY[day]} map ${i + 1} of ${maps.length}` : `Open ${FULL_DAY[day]}’s map`} ↗</a>`).join("")}
       ${[...sheet.notes, ...sd.notes].map((n) => `<div class="day-note">• ${linkify(n)}</div>`).join("")}
     </div>`);
@@ -429,11 +445,11 @@ function render() {
     tripCold = coldest(wx);
     const cams = roads ? camerasNearTown(town, roads.cameras, rules.match.in_town_radius_miles) : [];
     out.push(legCard(`In and around ${esc(town.name)}`, "Roads within 5 miles of town", level, rep, wx, sens, 0, null, false, cams,
-      stopsLine(town.name, storesAt(town.id))));
+      stopsLine(town.name, storesAt(town.id), town)));
   } else {
     for (let i = 1; i < trip.length; i++) {
       const a = trip[i - 1], b = trip[i];
-      const extra = (i === 1 ? stopsLine(`Start in ${towns[a].name}`, storesAt(a)) : "") + stopsLine(towns[b].name, b === route.hub && i === trip.length - 1 ? [] : storesAt(b));
+      const extra = (i === 1 ? stopsLine(`Start in ${towns[a].name}`, storesAt(a), towns[a]) : "") + stopsLine(towns[b].name, b === route.hub && i === trip.length - 1 ? [] : storesAt(b), towns[b]);
       const r = legBlock(a, b, i, ctx, extra);
       out.push(r.html);
       if (r.cold && (!tripCold || r.cold.f < tripCold.f)) tripCold = r.cold;
@@ -454,9 +470,12 @@ function render() {
       ${towns[route.hub].depot ? `<span class="quiet">Depot: <a href="https://www.google.com/maps/search/?api=1&query=${towns[route.hub].depot.lat},${towns[route.hub].depot.lon}" target="_blank" rel="noopener">${esc(towns[route.hub].depot.address.replace(/,\s*[A-Z]{2}$/, ""))} ↗</a></span><br>` : ""}
       <span class="quiet">Weather checked for ${winText}</span><br>
       ${roadCounts ? "" : `<span class="quiet">Road reports show today’s roads, so they aren’t counted for this day.</span><br>`}
-      <button class="btn small" id="edit">✎ Edit stops</button></div>
-    </div>` + out.join("");
+      <button class="btn small" id="edit">✎ Edit stops</button>
+      <button class="linkish time-link" id="time-log">⏱ Log a time</button>
+      ${recordBadge(route, tripLevel)}</div>
+    </div>` + (timeOpen ? timeForm(route) : "") + out.join("");
 
+  hookTimeForm(route);
   renderHomeDrive(route, ctx);
   renderHeadsUp(route, tripCold);
   logSnapshot(route, tripLevel === "good" && unverified ? "goodold" : tripLevel, isToday);
@@ -631,6 +650,90 @@ function renderLogTally() {
     <span class="quiet">Green: you agreed. Amber: the app warned more than needed. Red: the roads were worse than it said.</span>
     <details><summary>Show every drive</summary><ul class="log-list">${rows.map((e) =>
       `<li>${esc(e.date)} ${DAY_NAMES[e.day] || ""} · route ${esc(e.route)} · app: ${LEVEL[e.said]?.label || e.said}${e.said === "goodold" ? " (old reports)" : ""} · you: ${esc(e.answer)}</li>`).join("")}</ul></details>`;
+}
+
+// The record for this route and day, shown only when the trip rates Good, so the
+// app never nudges a faster run on bad roads.
+function recordBadge(route, level) {
+  if (level !== "good") return "";
+  const r = recordFor(route.id, day);
+  return r ? `<div class="record">🏆 Record for ${DAY_NAMES[day]}: ${fmtMins(r.mins)} <span class="quiet">(${esc(r.date)})</span></div>` : "";
+}
+
+// ---------- route times (typed in, for fun) ----------
+// "times": { "2026-12-07|3164": { date, route, day, start: "06:10", end: "13:45", mins } }
+// Only days Ty logs count. The record is the shortest time for that route and weekday.
+
+const fmtMins = (m) => `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} m`;
+
+function recordFor(routeId, d) {
+  let best = null;
+  for (const e of Object.values(loadObj("times"))) {
+    if (e.route === routeId && e.day === d && (!best || e.mins < best.mins)) best = e;
+  }
+  return best;
+}
+
+// The most recent date on that weekday, today included: what "log a time" fills in.
+function lastDateFor(d) {
+  const x = new Date();
+  while (DAYS[x.getDay()] !== d) x.setDate(x.getDate() - 1);
+  return x;
+}
+
+function timeForm(route) {
+  const k = `${dateKey(lastDateFor(day))}|${route.id}`;
+  const e = loadObj("times")[k];
+  return `<div class="time-form" id="time-form">
+    <b>Log a time for route ${esc(route.id)}</b> <span class="quiet">(leaving the depot to back at the depot)</span>
+    <div class="time-row">
+      <label>Date <input type="date" id="t-date" value="${dateKey(lastDateFor(day))}"></label>
+      <label>Start <input type="time" id="t-start" value="${e?.start || ""}"></label>
+      <label>Done <input type="time" id="t-end" value="${e?.end || ""}"></label>
+    </div>
+    <div class="ed-actions">
+      <button class="btn primary" id="t-save">Save</button>
+      <button class="btn" id="t-cancel">Cancel</button>
+      ${e ? '<button class="linkish danger" id="t-del">Delete this day</button>' : ""}
+    </div>
+    <p class="quiet" id="t-msg"></p></div>`;
+}
+
+let timeOpen = false;
+function hookTimeForm(route) {
+  const open = $("time-log");
+  if (open) open.onclick = () => { timeOpen = true; render(); };
+  if (!$("time-form")) return;
+  const close = () => { timeOpen = false; render(); };
+  $("t-cancel").onclick = close;
+  $("t-save").onclick = () => {
+    const date = $("t-date").value, start = $("t-start").value, end = $("t-end").value;
+    if (!date || !start || !end) { $("t-msg").textContent = "Fill in the date, start and done times."; return; }
+    const [sh, sm] = start.split(":").map(Number), [eh, em] = end.split(":").map(Number);
+    const mins = eh * 60 + em - (sh * 60 + sm);
+    if (mins <= 0) { $("t-msg").textContent = "The done time has to be after the start time."; return; }
+    const dd = new Date(`${date}T12:00:00`);
+    const times = loadObj("times");
+    times[`${date}|${route.id}`] = { date, route: route.id, day: DAYS[dd.getDay()], start, end, mins };
+    saveObj("times", times);
+    renderTimesList();
+    close();
+  };
+  if ($("t-del")) $("t-del").onclick = () => {
+    const times = loadObj("times"); delete times[`${$("t-date").value}|${route.id}`]; saveObj("times", times);
+    renderTimesList(); close();
+  };
+}
+
+function renderTimesList() {
+  const el = $("times-list");
+  if (!el) return;
+  const rows = Object.values(loadObj("times")).sort((a, b) => (a.date < b.date ? 1 : -1));
+  if (!rows.length) { el.innerHTML = "No times logged yet. Use “⏱ Log a time” on a trip."; return; }
+  const best = {};
+  for (const e of rows) { const k = `${e.route}|${e.day}`; if (!best[k] || e.mins < best[k].mins) best[k] = e; }
+  el.innerHTML = `<details><summary>${rows.length} time${rows.length > 1 ? "s" : ""} logged</summary><ul class="log-list">${rows.map((e) =>
+    `<li>${esc(e.date)} ${DAY_NAMES[e.day]} · route ${esc(e.route)} · ${e.start}–${e.end} · ${fmtMins(e.mins)}${best[`${e.route}|${e.day}`] === e ? " 🏆" : ""}</li>`).join("")}</ul></details>`;
 }
 
 // ---------- heads-up boxes (cold, storm this week) ----------
@@ -1125,11 +1228,13 @@ function setupViewer() {
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("viewer").hidden) closeViewer(); });
 }
 
-function stopsLine(label, stores) {
+function stopsLine(label, stores, town) {
   if (!stores.length) return "";
-  // one store per line, so a long in-town list reads at a glance
+  // one store per line, so a long in-town list reads at a glance; tap a store
+  // for Google Maps directions to it (Google finds "Store, Town, ND" itself)
+  const go = (s) => `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${s.name}, ${town.name}, ${town.state || "ND"}`)}`;
   return `<div class="line"><span class="tag">Stops</span> <b>${esc(label)}</b>
-    <ul class="store-list">${stores.map((s) => `<li>${esc(s.name)}${s.note ? `<div class="store-note">${esc(s.note)}</div>` : ""}</li>`).join("")}</ul></div>`;
+    <ul class="store-list">${stores.map((s) => `<li><a class="store-go" href="${go(s)}" target="_blank" rel="noopener">${esc(s.name)} <span aria-hidden="true">↗</span></a>${s.note ? `<div class="store-note">${esc(s.note)}</div>` : ""}</li>`).join("")}</ul></div>`;
 }
 
 // Turns links in a note into tappable links.
@@ -1218,7 +1323,7 @@ function renderFreshness() {
 
 // ---------- backup ----------
 // Everything Ty sets up on the phone, in one file he can keep and restore.
-const BACKUP_KEYS = ["edits", "once", "sheets", "myRoutes", "built-legs", "route", "home", "roadlog", "useLoc"];
+const BACKUP_KEYS = ["edits", "once", "sheets", "myRoutes", "built-legs", "route", "home", "roadlog", "useLoc", "times"];
 
 function setupBackup() {
   const msg = (t) => { $("backup-msg").textContent = t; };
@@ -1290,6 +1395,7 @@ async function start() {
   setupBackup();
   renderHomePicker();
   renderLogTally();
+  renderTimesList();
   renderPickers();
   render();
   // refresh road reports every 5 minutes while the page is open
