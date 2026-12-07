@@ -220,7 +220,7 @@ function sheetFor(route, d) {
   if (!sh || !sh.text) return null;
   if (!sh.keep && sh.week !== weekKey(nextDate(d))) return null;
   const key = `${route.id}|${sh.text.length}|${sh.text.slice(0, 40)}`;
-  if (!parsedSheets.has(key)) parsedSheets.set(key, parseSheet(sh.text, towns, routeTownIds(route)));
+  if (!parsedSheets.has(key)) parsedSheets.set(key, parseSheet(sh.text, towns, routeTownIds(route), route.hub));
   return { ...parsedSheets.get(key), keep: sh.keep };
 }
 
@@ -289,7 +289,7 @@ function renderWeekMiles(route) {
     return `${DAY_NAMES[d]} ${mi ? Math.round(mi) : "in town"}`;
   });
   $("week-miles").innerHTML = !total && !unknown
-    ? `<b>Week: in town every day</b> · driving around town isn't counted`
+    ? `<b>Week: in town every day</b> · miles between stores in town aren't counted yet`
     : `<b>Week: ${unknown ? "at least " : ""}${Math.round(total)} mi</b> · ${parts.join(" · ")}`;
 }
 
@@ -315,10 +315,11 @@ function render() {
   const sd = sheet?.days[day];
   const storesAt = (id) => sd?.towns.find((t) => t.id === id)?.stores || [];
   if (sd) {
-    const map = sd.map || sheet.map;
+    const maps = sd.maps?.length ? sd.maps : sd.map ? [sd.map] : sheet.map ? [sheet.map] : [];
+    const storeCount = sd.towns.reduce((n, t) => n + t.stores.length, 0);
     out.push(`<div class="sheet-note">
-      <span class="quiet">${cur.from === "sheet" ? `From ${sheet.keep ? "the saved" : "this week's"} route sheet` : "Route sheet notes"}</span>
-      ${map ? `<a class="btn small" href="${esc(map)}" target="_blank" rel="noopener">🗺 Open ${FULL_DAY[day]}’s map ↗</a>` : ""}
+      <span class="quiet">${cur.from === "sheet" ? `From ${sheet.keep ? "the saved" : "this week's"} route sheet` : "Route sheet notes"}${storeCount ? ` · ${storeCount} stop${storeCount > 1 ? "s" : ""}` : ""}</span>
+      ${maps.map((m, i) => `<a class="btn small" href="${esc(m)}" target="_blank" rel="noopener">🗺 ${maps.length > 1 ? `${FULL_DAY[day]} map ${i + 1} of ${maps.length}` : `Open ${FULL_DAY[day]}’s map`} ↗</a>`).join("")}
       ${[...sheet.notes, ...sd.notes].map((n) => `<div class="day-note">• ${linkify(n)}</div>`).join("")}
     </div>`);
   }
@@ -506,11 +507,14 @@ function loadRoutesOnPhone() { try { return JSON.parse(store("myRoutes") || "[]"
 // Works out which route a sheet goes to and where it's based.
 function sheetTarget(text, fallbackId) {
   const cur = routes.find((r) => r.id === fallbackId);
-  const r = parseSheet(text, towns, cur ? routeTownIds(cur) : []);
-  const id = (sheetEditing.routeId || r.routeId || fallbackId || "").trim();
+  const prefer = cur ? routeTownIds(cur) : [];
+  const first = parseSheet(text, towns, prefer, cur?.hub);
+  const id = (sheetEditing.routeId || first.routeId || fallbackId || "").trim();
   const existing = routes.find((x) => x.id === id);
   const hub = existing && !existing.custom ? existing.hub
-    : sheetEditing.hub || r.hub?.id || existing?.hub || guessHub(r);
+    : sheetEditing.hub || first.hub?.id || existing?.hub || guessHub(first) || cur?.hub;
+  // read it again with the right home town, for lines that are just a store name
+  const r = hub === cur?.hub ? first : parseSheet(text, towns, prefer, hub);
   return { r, id, existing, hub };
 }
 
@@ -530,7 +534,7 @@ function sheetPreview(text) {
   if (!order.length) return h + '<p class="warn">No day names found. Put "Monday", "Tuesday"… on their own line above each day\'s stores.</p>';
   h += order.map((d) => {
     const dd = r.days[d];
-    return `<div class="pv-day"><b>${DAY_NAMES[d]}</b>${dd.map || r.map ? ' <span class="quiet">· map link ✓</span>' : ""}<br>
+    return `<div class="pv-day"><b>${DAY_NAMES[d]}</b>${dd.maps?.length > 1 ? ` <span class="quiet">· ${dd.maps.length} map links ✓</span>` : dd.map || r.map ? ' <span class="quiet">· map link ✓</span>' : ""}<br>
       ${dd.towns.length ? dd.towns.map((t) => `${esc(t.name)}${t.stores.length ? ` <span class="quiet">(${t.stores.map((s) => esc(s.name) + (s.note ? `: ${esc(s.note)}` : "")).join(", ")})</span>` : ""}`).join(" → ") : '<span class="quiet">no stops</span>'}
       ${dd.notes.map((n) => `<div class="quiet">• ${esc(n)}</div>`).join("")}</div>`;
   }).join("");

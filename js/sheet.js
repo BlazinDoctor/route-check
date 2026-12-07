@@ -84,20 +84,23 @@ function editDistance(a, b, max) {
 }
 
 // Words a note tends to start with: "Minot - be there by 5" is a note, not a store.
-const NOTE_START = /^(be|take|if|call|ask|don'?t|do|no|not|only|use|go|park|leave|drop|pick|check|need|needs|must|watch|avoid|closed|open|ring|knock|text|skip|push|get|bring|try|make|before|after|by|until|around|every|note|fyi|heads)\b/i;
+const NOTE_START = /^(be|take|if|call|ask|don'?t|do|no|not|only|use|go|park|leave|drop|pick|check|need|needs|must|watch|avoid|closed|open|ring|knock|text|skip|push|get|bring|try|make|before|after|by|until|around|every|note|fyi|heads|pull|merch|stock|rotate|build|fill|reset|count|order|clean|face)\b/i;
 const looksLikeNote = (t) => /^[a-z]/.test(t) || NOTE_START.test(t);
 
 // "Route 3168", "#3168", "3168", "Route 3168 - Bismarck", "3168 Bismarck"
 const ROUTE_LINE = /^(?:route\s*)?#?\s*(\d{3,6})\b\s*[-–—:]?\s*(.*)$/i;
 
-export function parseSheet(text, towns, prefer = []) {
+// `hubId`: the route's home town, where store-only lines go when no town has
+// been named yet that day (in-town routes list just stores).
+export function parseSheet(text, towns, prefer = [], hubId = null) {
   const findTown = makeTownFinder(towns, prefer);
   const out = { days: {}, notes: [], map: null, storeList: [], unknown: [], guessed: [], routeId: null, hub: null };
   let day = null;
 
-  const dayData = (d) => (out.days[d] ||= { towns: [], map: null, notes: [] });
+  const dayData = (d) => (out.days[d] ||= { towns: [], map: null, maps: [], notes: [], current: null, loose: [] });
   const addStop = (d, town, store, note) => {
     const dd = dayData(d);
+    dd.current = town;
     let t = dd.towns.find((x) => x.id === town.id);
     if (!t) { t = { id: town.id, name: town.name, stores: [] }; dd.towns.push(t); }
     if (!store) return;
@@ -129,7 +132,8 @@ export function parseSheet(text, towns, prefer = []) {
 
     const url = /https?:\/\/\S+/.exec(line);
     if (url) {
-      if (day) dayData(day).map = url[0]; else out.map = url[0];
+      if (day) { const dd = dayData(day); if (!dd.maps.includes(url[0])) dd.maps.push(url[0]); dd.map ||= url[0]; }
+      else out.map ||= url[0];
       if (!line.replace(url[0], "").trim()) continue;
     }
 
@@ -169,6 +173,15 @@ export function parseSheet(text, towns, prefer = []) {
       continue;
     }
 
+    // just a store name ("Target", "Cashwise North"): a stop in the town named last
+    // that day, or the home town when none has been named yet
+    if (day && parts.length < 2 && !looksLikeNote(line) && line.split(" ").length <= 6) {
+      const dd = dayData(day);
+      if (dd.current) addStop(day, dd.current, line, "");
+      else dd.loose.push(line);
+      continue;
+    }
+
     // anything else is a note. Warn only about lines shaped like "Name - Store"
     // whose name isn't a town we know (likely a misspelled town).
     const first = parts[0] || "";
@@ -176,6 +189,22 @@ export function parseSheet(text, towns, prefer = []) {
       out.unknown.push(line);
     }
     if (day) dayData(day).notes.push(line); else out.notes.push(line);
+  }
+
+  // store-only lines from before any town was named go to the home town
+  const home = out.hub ? towns[out.hub.id] : hubId ? towns[hubId] : null;
+  for (const [d, dd] of Object.entries(out.days)) {
+    if (dd.loose.length && home) {
+      const before = dd.towns;
+      dd.towns = [];
+      for (const st of dd.loose) addStop(d, home, st, "");
+      for (const t of before) {               // the towns named later keep their order after these
+        const have = dd.towns.find((x) => x.id === t.id);
+        if (have) { for (const st of t.stores) if (!have.stores.some((x) => norm(x.name) === norm(st.name))) have.stores.push(st); }
+        else dd.towns.push(t);
+      }
+    } else if (dd.loose.length) dd.notes.unshift(...dd.loose);   // no home town known: keep them as notes
+    delete dd.loose; delete dd.current;
   }
   return out;
 }
