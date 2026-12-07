@@ -271,7 +271,8 @@ export function currentHour(grid, now = Date.now()) {
 }
 
 // A small picture of the weather: 1-3 snowflakes or raindrops by how heavy,
-// otherwise sun/clouds (moon at night). Returns { icon, words }.
+// otherwise sun/clouds (moon at night). The ️ after a symbol asks for the
+// color emoji (yellow sun, blue snowflake) instead of the plain white character. Returns { icon, words }.
 export function nowIcon(h, dark, rules) {
   if (!h) return { icon: "…", words: "no forecast" };
   const w = h.wx || [];
@@ -281,7 +282,7 @@ export function nowIcon(h, dark, rules) {
   const rain = w.find((x) => /rain|drizzle|showers|thunder/.test(x.what) && likely(x));
   if (snow || (h.snow ?? 0) > 0.05) {
     const n = heavy(snow, h.snow ?? 0);
-    return { icon: "❄".repeat(n), words: ["light snow", "snow", "heavy snow"][n - 1] };
+    return { icon: "❄️".repeat(n), words: ["light snow", "snow", "heavy snow"][n - 1] };
   }
   if (rain) {
     const n = heavy(rain, 0);
@@ -289,9 +290,9 @@ export function nowIcon(h, dark, rules) {
     return { icon: "💧".repeat(n), words: (freezing ? "freezing " : "") + ["light rain", "rain", "heavy rain"][n - 1] };
   }
   const sky = h.sky ?? 50;
-  if (sky < 15) return { icon: dark ? "☾" : "☀", words: "clear" };
-  if (sky < 40) return { icon: dark ? "☾" : "🌤", words: "mostly clear" };
-  if (sky < 70) return { icon: "⛅", words: "partly cloudy" };
-  if (sky < 90) return { icon: "🌥", words: "mostly cloudy" };
-  return { icon: "☁", words: "cloudy" };
+  if (sky < 15) return { icon: dark ? "🌙" : "☀️", words: "clear" };
+  if (sky < 40) return { icon: dark ? "🌙" : "🌤️", words: "mostly clear" };
+  if (sky < 70) return { icon: "⛅️", words: "partly cloudy" };
+  if (sky < 90) return { icon: "🌥️", words: "mostly cloudy" };
+  return { icon: "☁️", words: "cloudy" };
 }
