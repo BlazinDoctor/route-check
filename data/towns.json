@@ -60,6 +60,9 @@
     {"id": "glen-ullin", "name": "Glen Ullin", "state": "ND", "lat": 46.8117, "lon": -101.8335, "hub": false},
     {"id": "richardton", "name": "Richardton", "state": "ND", "lat": 46.88135, "lon": -102.33318, "hub": false},
     {"id": "killdeer", "name": "Killdeer", "state": "ND", "lat": 47.36875, "lon": -102.7462, "hub": false},
-    {"id": "casino", "name": "Spirit Lake Casino", "state": "ND", "lat": 48.016009, "lon": -98.908075, "hub": false}
+    {"id": "casino", "name": "Spirit Lake Casino", "state": "ND", "lat": 48.016009, "lon": -98.908075, "hub": false},
+    {"id": "churchs-ferry", "name": "Churchs Ferry", "state": "ND", "lat": 48.2686, "lon": -99.1944, "hub": false},
+    {"id": "grand-forks", "name": "Grand Forks", "state": "ND", "lat": 47.9196, "lon": -97.0873, "hub": true},
+    {"id": "fargo", "name": "Fargo", "state": "ND", "lat": 46.8647, "lon": -96.8291, "hub": true}
   ]
 }

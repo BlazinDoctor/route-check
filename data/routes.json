@@ -121,5 +121,20 @@
   ],
   "extra_legs": [
     ["williston", "ray"]
+  ],
+  "grid_note": "Ty's main highways for driving between hubs: US 85, US 83, US 281, I-29 north-south; US 2 and I-94 east-west. The 'drive home' check only uses these legs.",
+  "grid": [
+    ["williston", "minot"],
+    ["minot", "churchs-ferry"],
+    ["churchs-ferry", "devils-lake"],
+    ["devils-lake", "grand-forks"],
+    ["williston", "belfield"],
+    ["belfield", "dickinson"],
+    ["dickinson", "bismarck"],
+    ["bismarck", "jamestown"],
+    ["jamestown", "fargo"],
+    ["minot", "bismarck"],
+    ["churchs-ferry", "jamestown"],
+    ["grand-forks", "fargo"]
   ]
 }

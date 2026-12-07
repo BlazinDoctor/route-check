@@ -129,7 +129,7 @@ def main():
         for trip in route["trips"].values():
             for a, b in zip(trip, trip[1:]):
                 add(a, b)
-    for a, b in routes.get("extra_legs", []):
+    for a, b in routes.get("extra_legs", []) + routes.get("grid", []):
         add(a, b)
 
     missing = {t for p in pairs for t in p if t not in towns}

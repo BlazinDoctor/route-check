@@ -25,7 +25,7 @@ const ND_ROADS = '<a href="https://travel.dot.nd.gov/">ND Roads</a>';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
-let towns, routes, legs, rules, roads = null, roadsStale = false;
+let towns, routes, legs, rules, roads = null, roadsStale = false, routesFile = {};
 
 // ---------- small helpers ----------
 
@@ -298,6 +298,7 @@ function renderWeekMiles(route) {
 function render() {
   const routeNow = routes.find((r) => r.id === $("route").value);
   if (routeNow) renderWeekMiles(routeNow);
+  if (sheetEditing || editing) $("home-drive").hidden = true;
   if (sheetEditing) return renderSheetEditor();
   if (editing) return renderEditor();
   camList = [];
@@ -334,6 +335,7 @@ function render() {
   // road reports describe the roads right now: count them only when checking today or tomorrow
   const roadCounts = (date - new Date()) < 36 * 3600000;
   const roadLv = (rep) => { rep.roadCounts = roadCounts; return roadCounts ? rep.level : null; };
+  const ctx = { alerts, win, isToday, roadCounts, roadLv };
 
   if (trip.length === 1) {
     const town = towns[trip[0]];
@@ -351,37 +353,12 @@ function render() {
   } else {
     for (let i = 1; i < trip.length; i++) {
       const a = trip[i - 1], b = trip[i];
-      const found = findLeg(a, b);
-      const title = `${esc(towns[a].name)} → ${esc(towns[b].name)}`;
-      if (!found) {
-        ensureLeg(a, b);
-        const state = building.get(`${a}|${b}`);
-        const msg = state === "working" || !state
-          ? "Finding the road between these towns… (one time only)"
-          : `${esc(state)} <button class="linkish" data-retry="${a}|${b}">Retry</button>`;
-        out.push(`<div class="leg"><div class="leg-head">${badge(null)}<div><b>${title}</b><br>
-          <span class="quiet">${msg}</span></div></div></div>`);
-        continue;
-      }
-      const { leg, reverse } = found;
-      totalMi += leg.miles;
-      // the leg's check points in the order they're driven
-      const pts = (reverse ? [...leg.points].reverse().map((p) => ({ ...p, mi: Math.round((leg.miles - p.mi) * 10) / 10 })) : leg.points)
-        .map((p) => ({ ...p, heading: headingAt(leg, p, reverse) }));
-      const rep = roads && !roadsStale ? reportsForLeg(leg, roads, rules, reverse)
-                                       : { segments: [], incidents: [], level: null, coverage: 0 };
-      const wx = weatherFor({ points: pts }, alerts, win);
-      const sens = isToday && roads && !roadsStale
-        ? sensorsNear(legLinePoints(leg, reverse), roads.sensors, rules, rules.sensors.near_leg_miles) : [];
-      const level = combine(roadLv(rep), wx.level, sens);
-      lift(level);
-      if (level === "good" && roadCounts && roadUnverified(rep)) unverified = true;
-      const sub = `${esc(roadNames(leg, rep))} · ${Math.round(leg.miles)} mi · about ${driveTime(leg.miles)}`;
-      // cameras only on this leg's own highways: the router's names plus the NDDOT reports matched to it
-      const legRoads = new Set([...leg.roads, ...rep.segments.filter((x) => x.coverMi >= 1).map((x) => x.road)].map(roadBase).filter(Boolean));
-      const cams = roads ? camerasForLeg(leg, roads.cameras, reverse, rules.cameras.near_leg_miles, legRoads, cameraTown) : [];
       const extra = (i === 1 ? stopsLine(`Start in ${towns[a].name}`, storesAt(a)) : "") + stopsLine(towns[b].name, b === route.hub && i === trip.length - 1 ? [] : storesAt(b));
-      out.push(legCard(title, sub, level, rep, wx, sens, i, leg, reverse, cams, extra));
+      const r = legBlock(a, b, i, ctx, extra);
+      out.push(r.html);
+      totalMi += r.miles;
+      lift(r.level);
+      if (r.unverified) unverified = true;
     }
   }
 
@@ -399,6 +376,7 @@ function render() {
       <button class="btn small" id="edit">✎ Edit stops</button></div>
     </div>` + out.join("");
 
+  renderHomeDrive(route, ctx);
   for (const head of $("trip").querySelectorAll(".leg-head[data-open]")) {
     head.onclick = () => { head.parentElement.classList.toggle("open"); openLegs[head.dataset.key] = head.parentElement.classList.contains("open"); };
     head.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); head.click(); } };
@@ -442,6 +420,116 @@ function headingAt(leg, p, reverse) {
   const a = line[Math.max(0, i - 2)], b = line[Math.min(line.length - 1, i + 2)];
   const h = bearing(a, b);
   return reverse ? (h + 180) % 360 : h;
+}
+
+// One leg's card: road reports, weather, sensors and cameras between towns a and b.
+// Returns { html, level, miles, unverified }. `i` numbers the card (unique per screen).
+function legBlock(a, b, i, ctx, extra = "") {
+  const { alerts, win, isToday, roadCounts, roadLv } = ctx;
+  const found = findLeg(a, b);
+  const title = `${esc(towns[a].name)} → ${esc(towns[b].name)}`;
+  if (!found) {
+    ensureLeg(a, b);
+    const state = building.get(`${a}|${b}`);
+    const msg = state === "working" || !state
+      ? "Finding the road between these towns… (one time only)"
+      : `${esc(state)} <button class="linkish" data-retry="${a}|${b}">Retry</button>`;
+    return { html: `<div class="leg"><div class="leg-head">${badge(null)}<div><b>${title}</b><br>
+      <span class="quiet">${msg}</span></div></div></div>`, level: null, miles: 0, unverified: false, missing: true };
+  }
+  const { leg, reverse } = found;
+  // the leg's check points in the order they're driven
+  const pts = (reverse ? [...leg.points].reverse().map((p) => ({ ...p, mi: Math.round((leg.miles - p.mi) * 10) / 10 })) : leg.points)
+    .map((p) => ({ ...p, heading: headingAt(leg, p, reverse) }));
+  const rep = roads && !roadsStale ? reportsForLeg(leg, roads, rules, reverse)
+                                   : { segments: [], incidents: [], level: null, coverage: 0 };
+  const wx = weatherFor({ points: pts }, alerts, win);
+  const sens = isToday && roads && !roadsStale
+    ? sensorsNear(legLinePoints(leg, reverse), roads.sensors, rules, rules.sensors.near_leg_miles) : [];
+  const level = combine(roadLv(rep), wx.level, sens);
+  const sub = `${esc(roadNames(leg, rep))} · ${Math.round(leg.miles)} mi · about ${driveTime(leg.miles)}`;
+  // cameras only on this leg's own highways: the router's names plus the NDDOT reports matched to it
+  const legRoads = new Set([...leg.roads, ...rep.segments.filter((x) => x.coverMi >= 1).map((x) => x.road)].map(roadBase).filter(Boolean));
+  const cams = roads ? camerasForLeg(leg, roads.cameras, reverse, rules.cameras.near_leg_miles, legRoads, cameraTown) : [];
+  return { html: legCard(title, sub, level, rep, wx, sens, i, leg, reverse, cams, extra), level, miles: leg.miles,
+           unverified: level === "good" && roadCounts && roadUnverified(rep) };
+}
+
+// ---------- drive home ----------
+// Ty's main highways (data/routes.json "grid"): US 85, US 83, US 281, I-29 and US 2, I-94.
+// The way home is the shortest chain of grid legs; a town that isn't on the grid
+// joins it at the nearest grid town.
+
+function gridPath(from, to) {
+  const grid = routesFile.grid || [];
+  const nodes = new Set(grid.flat());
+  const near = (id) => {
+    if (nodes.has(id)) return id;
+    let best = null, bd = Infinity;
+    for (const n of nodes) { const d = miles([towns[n].lon, towns[n].lat], [towns[id].lon, towns[id].lat]); if (d < bd) { bd = d; best = n; } }
+    return best;
+  };
+  const s = near(from), t = near(to);
+  const edges = new Map();
+  for (const [a, b] of grid) {
+    const f = findLeg(a, b);
+    const w = f ? f.leg.miles : miles([towns[a].lon, towns[a].lat], [towns[b].lon, towns[b].lat]) * 1.25;
+    for (const [x, y] of [[a, b], [b, a]]) { if (!edges.has(x)) edges.set(x, []); edges.get(x).push([y, w]); }
+  }
+  const dist = new Map([[s, 0]]), prev = new Map(), done = new Set();
+  while (true) {
+    let u = null;
+    for (const [k, v] of dist) if (!done.has(k) && (u == null || v < dist.get(u))) u = k;
+    if (u == null || u === t) break;
+    done.add(u);
+    for (const [v, w] of edges.get(u) || []) {
+      if (dist.get(u) + w < (dist.get(v) ?? Infinity)) { dist.set(v, dist.get(u) + w); prev.set(v, u); }
+    }
+  }
+  if (!dist.has(t)) return null;
+  const path = [t];
+  while (path[0] !== s) path.unshift(prev.get(path[0]));
+  if (from !== s) path.unshift(from);
+  if (to !== t) path.push(to);
+  return path;
+}
+
+function renderHomeDrive(route, ctx) {
+  const box = $("home-drive");
+  const home = store("home");
+  if (!home || !towns[home] || home === route.hub) { box.hidden = true; return; }
+  const path = gridPath(route.hub, home);
+  if (!path) { box.hidden = true; return; }
+  let level = null, total = 0, unverified = false, missing = false;
+  const cards = [];
+  for (let i = 1; i < path.length; i++) {
+    const r = legBlock(path[i - 1], path[i], 100 + i, ctx);
+    cards.push(r.html);
+    total += r.miles;
+    if (r.level) level = worse(level || "good", r.level);
+    if (r.unverified) unverified = true;
+    if (r.missing) missing = true;
+  }
+  box.innerHTML = `
+    <div class="trip-head">
+      ${badge(level === "good" && unverified ? "goodold" : level)}
+      <div><b>🏠 Drive home: ${path.map((t) => esc(towns[t].name)).join(" → ")}</b><br>
+      <span class="quiet">${missing ? "at least " : ""}${Math.round(total)} mi · about ${driveTime(total)} · main highways only</span><br>
+      <span class="quiet">Same weather window as the trip above. Rated on its own; it doesn't change the trip's level.</span></div>
+    </div>` + cards.join("");
+  box.hidden = false;
+  for (const head of box.querySelectorAll(".leg-head[data-open]")) {
+    head.onclick = () => { head.parentElement.classList.toggle("open"); openLegs[head.dataset.key] = head.parentElement.classList.contains("open"); };
+  }
+  for (const b of box.querySelectorAll("[data-cam]")) b.onclick = () => openViewer(+b.dataset.cam);
+}
+
+function renderHomePicker() {
+  const sel = $("home");
+  const hubs = Object.values(towns).filter((t) => t.depot).sort((a, b) => a.name.localeCompare(b.name));
+  const cur = store("home") || "";
+  sel.innerHTML = `<option value="">Not set</option>` + hubs.map((t) => `<option value="${t.id}"${t.id === cur ? " selected" : ""}>${esc(t.name)}</option>`).join("");
+  sel.onchange = () => { store("home", sel.value); render(); };
 }
 
 // Leg level: the worst of road reports, weather and pavement sensors.
@@ -872,7 +960,7 @@ function renderFreshness() {
 
 // ---------- backup ----------
 // Everything Ty sets up on the phone, in one file he can keep and restore.
-const BACKUP_KEYS = ["edits", "once", "sheets", "myRoutes", "built-legs", "route"];
+const BACKUP_KEYS = ["edits", "once", "sheets", "myRoutes", "built-legs", "route", "home"];
 
 function setupBackup() {
   const msg = (t) => { $("backup-msg").textContent = t; };
@@ -926,6 +1014,7 @@ async function start() {
     towns = Object.fromEntries(t.towns.map((x) => [x.id, { ...x, known: true }]));
     for (const [id, name, lat, lon] of p.places) towns[id] ||= { id, name, lat, lon, state: "ND", known: false };
     for (const d of dp.depots) if (towns[d.hub]) towns[d.hub].depot = d;
+    routesFile = r;
     routes = r.routes;
     for (const mine of loadRoutesOnPhone()) {
       const i = routes.findIndex((x) => x.id === mine.id);
@@ -941,6 +1030,7 @@ async function start() {
   await loadRoads();
   setupViewer();
   setupBackup();
+  renderHomePicker();
   renderPickers();
   render();
   // refresh road reports every 5 minutes while the page is open
