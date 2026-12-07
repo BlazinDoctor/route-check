@@ -46,7 +46,9 @@
   },
 
   "cameras": {
-    "near_leg_miles": 1
+    "note": "Cameras on a leg's own highways within near_leg_miles of the drive. In a town (camera within town_miles of it) only the first and last camera you pass are kept.",
+    "near_leg_miles": 1,
+    "town_miles": 4
   },
 
   "match": {

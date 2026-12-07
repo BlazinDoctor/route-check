@@ -375,7 +375,9 @@ function render() {
       lift(level);
       if (level === "good" && roadCounts && roadUnverified(rep)) unverified = true;
       const sub = `${esc(roadNames(leg, rep))} · ${Math.round(leg.miles)} mi · about ${driveTime(leg.miles)}`;
-      const cams = roads ? camerasForLeg(leg, roads.cameras, reverse, rules.cameras.near_leg_miles) : [];
+      // cameras only on this leg's own highways: the router's names plus the NDDOT reports matched to it
+      const legRoads = new Set([...leg.roads, ...rep.segments.filter((x) => x.coverMi >= 1).map((x) => x.road)].map(roadBase).filter(Boolean));
+      const cams = roads ? camerasForLeg(leg, roads.cameras, reverse, rules.cameras.near_leg_miles, legRoads, cameraTown) : [];
       const extra = (i === 1 ? stopsLine(`Start in ${towns[a].name}`, storesAt(a)) : "") + stopsLine(towns[b].name, b === route.hub && i === trip.length - 1 ? [] : storesAt(b));
       out.push(legCard(title, sub, level, rep, wx, sens, i, leg, reverse, cams, extra));
     }
@@ -417,6 +419,16 @@ function render() {
   for (const b of $("trip").querySelectorAll("[data-wx-retry]")) {
     b.onclick = (e) => { e.stopPropagation(); wxState.failed.clear(); wxState.alertsFailed = false; render(); };
   }
+}
+
+// The town a camera sits in: the nearest town within town_miles, or null out in the country.
+function cameraTown(c) {
+  let best = null, bd = rules.cameras.town_miles;
+  for (const t of Object.values(towns)) {
+    const d = miles([t.lon, t.lat], [c.lon, c.lat]);
+    if (d < bd) { bd = d; best = t.id; }
+  }
+  return best;
 }
 
 // Which way the road runs at a check point (compass degrees), in driving direction.

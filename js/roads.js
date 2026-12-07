@@ -206,20 +206,35 @@ export function bearing(a, b) {
   return (Math.atan2(y, x) / r + 360) % 360;
 }
 
-// NDDOT camera sites within `radius` miles of a leg, in driving order. Each
-// site's views are sorted so the one looking the way you're driving comes first.
-export function camerasForLeg(leg, cameras, reverse = false, radius = 1) {
+// NDDOT camera sites along a leg, in driving order. A camera counts when it's
+// within `radius` miles of the drive AND on one of the leg's own highways
+// (`roads`: names like "US 2"), so a camera on a road you only cross in town
+// isn't shown. `townOf(camera)` names the town a camera sits in (or null out
+// in the country); a town with several cameras keeps only the first and last
+// one you pass. Each site's views are sorted so the one looking the way you're
+// driving comes first.
+export function camerasForLeg(leg, cameras, reverse = false, radius = 1, roads = null, townOf = null) {
   const line = reverse ? [...leg.line].reverse() : leg.line;
   const n = Math.max(1, line.length - 1);
-  const out = [];
+  let out = [];
   for (const c of cameras || []) {
+    const cam = withViews(c, null, 0);
+    if (roads && !roads.has(roadBase(cam.road))) continue;
     let best = Infinity, idx = 0;
     line.forEach((p, i) => { const d = miles(p, [c.lon, c.lat]); if (d < best) { best = d; idx = i; } });
     if (best > radius) continue;
     const heading = bearing(line[Math.max(0, idx - 1)], line[Math.min(line.length - 1, idx + 1)]);
     out.push(withViews(c, heading, (leg.miles * idx) / n));
   }
-  return out.sort((a, b) => a.mi - b.mi);
+  out.sort((a, b) => a.mi - b.mi);
+  if (townOf) {
+    const groups = new Map();
+    for (const c of out) { const t = townOf(c); if (t) { if (!groups.has(t)) groups.set(t, []); groups.get(t).push(c); } }
+    const drop = new Set();
+    for (const list of groups.values()) list.slice(1, -1).forEach((c) => drop.add(c));   // keep first and last
+    out = out.filter((c) => !drop.has(c));
+  }
+  return out;
 }
 
 // Camera sites within `radius` miles of a town (no driving direction).
