@@ -34,9 +34,9 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -66,17 +66,28 @@ jobs:
           python -c "import json; d=json.load(open('data/roads-now.json')); json.dump({'fetched_at': d['fetched_at'], 'trigger': d.get('trigger',''), 'app': '$v'}, open('data/status.json','w'))"
           cat data/status.json
 
-      - uses: actions/configure-pages@v5
+      - uses: actions/configure-pages@v6
         if: steps.fetch.outputs.deploy == 'yes'
 
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         if: steps.fetch.outputs.deploy == 'yes'
         with:
           path: .
 
+      # GitHub sometimes can't find the just-uploaded package for a moment
+      # (actions/deploy-pages issue #458), so a failed deploy waits and tries once more.
       - id: deploy
         if: steps.fetch.outputs.deploy == 'yes'
-        uses: actions/deploy-pages@v4
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+
+      - name: Wait before retrying the deploy
+        if: steps.fetch.outputs.deploy == 'yes' && steps.deploy.outcome == 'failure'
+        run: sleep 20
+
+      - id: deploy_retry
+        if: steps.fetch.outputs.deploy == 'yes' && steps.deploy.outcome == 'failure'
+        uses: actions/deploy-pages@v5
 
       # GitHub turns off scheduled jobs after 60 days with no commits.
       # If the last commit is older than 50 days, add an empty one.
