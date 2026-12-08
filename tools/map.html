@@ -31,8 +31,16 @@ L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
 
 const info = document.getElementById("info");
 
-Promise.all([fetch("../data/legs.json").then(r => r.json()), fetch("../data/towns.json").then(r => r.json())])
-  .then(([legs, towns]) => {
+Promise.all(["legs", "towns", "routes"].map((n) => fetch(`../data/${n}.json`).then((r) => r.json())))
+  .then(([legs, towns, routes]) => {
+    // only legs Ty actually drives on a route (not the drive-home highways)
+    const used = new Set(), stops = new Set();
+    for (const r of routes.routes) for (const trip of Object.values(r.trips)) {
+      trip.forEach((t) => stops.add(t));
+      for (let i = 1; i < trip.length; i++) { used.add(`${trip[i - 1]}|${trip[i]}`); used.add(`${trip[i]}|${trip[i - 1]}`); }
+    }
+    towns.towns = towns.towns.filter((t) => stops.has(t.id));
+    legs.legs = legs.legs.filter((l) => used.has(l.id));
     const name = Object.fromEntries(towns.towns.map(t => [t.id, t.name]));
     for (const t of towns.towns) {
       L.circleMarker([t.lat, t.lon], { radius: t.hub ? 7 : 4, color: t.hub ? "#d9a441" : "#9aa3ad",

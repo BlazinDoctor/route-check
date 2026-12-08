@@ -207,3 +207,8 @@ details summary { cursor: pointer; color: var(--accent); margin-top: .3rem; }
 .time-row input { font: inherit; font-size: .95rem; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: .4rem; padding: .35rem .4rem; color-scheme: dark; }
 .update-bar { margin: .2rem 0 .6rem; padding: .45rem .7rem; font-size: .88rem; border: 1px solid var(--accent); border-radius: .5rem; background: #16202e; }
 .update-bar[hidden] { display: none; }
+.log-list .del { margin-left: .4rem; font-size: .85rem; text-decoration: none; }
+
+/* hazard words under a rating badge */
+.badge-col { display: flex; flex-direction: column; align-items: stretch; flex: 0 0 auto; width: 5.6rem; }
+.hazards { margin-top: .3rem; font-size: .74rem; line-height: 1.3; color: var(--quiet); text-align: center; }

@@ -178,13 +178,13 @@ function rateHour(hours, i, rules, heading) {
   const rainBefore = hours.slice(Math.max(0, i - 6), i).some((x) => precip(x, w).rain);
   const gust = Math.round(h.gust ?? 0), temp = Math.round(h.temp ?? 99);
 
-  if (p.freezing) return { level: "bad", why: "freezing rain" };
+  if (p.freezing) return { level: "bad", why: "freezing rain", kinds: ["ice"] };
   const side = windSide(h.dir, heading);
-  if (gust >= w.blowing_snow_gust_mph && snowNear) return { level: "bad", why: `gusts to ${gust} mph${side} with snow, blowing snow likely` };
-  if (p.snow && temp <= w.snow_rain_temp_f) return { level: "caution", why: `snow, ${temp}°F` };
-  if (p.rain && temp <= w.snow_rain_temp_f) return { level: "caution", why: `rain at ${temp}°F` };
-  if (gust >= w.gust_caution_mph) return { level: "caution", why: `gusts to ${gust} mph${side}` };
-  if (temp <= 32 && rainBefore) return { level: "caution", why: `${temp}°F after rain, wet roads may freeze` };
+  if (gust >= w.blowing_snow_gust_mph && snowNear) return { level: "bad", why: `gusts to ${gust} mph${side} with snow, blowing snow likely`, kinds: ["snow", "wind"] };
+  if (p.snow && temp <= w.snow_rain_temp_f) return { level: "caution", why: `snow, ${temp}°F`, kinds: gust >= w.gust_caution_mph ? ["snow", "wind"] : ["snow"] };
+  if (p.rain && temp <= w.snow_rain_temp_f) return { level: "caution", why: `rain at ${temp}°F`, kinds: gust >= w.gust_caution_mph ? ["rain", "wind"] : ["rain"] };
+  if (gust >= w.gust_caution_mph) return { level: "caution", why: `gusts to ${gust} mph${side}`, kinds: ["wind"] };
+  if (temp <= 32 && rainBefore) return { level: "caution", why: `${temp}°F after rain, wet roads may freeze`, kinds: ["ice"] };
   return null;
 }
 
@@ -197,6 +197,7 @@ export function weatherForLeg(leg, grids, alerts, win, rules, placeName) {
   const w = rules.weather;
   let level = "good", worst = null;
   const points = [];
+  const hazards = new Set();      // one-word hazards behind the rating: snow, ice, wind, rain, cold...
 
   for (const pt of leg.points) {
     const g = grids.get(`${pt.office}/${pt.x},${pt.y}`);
@@ -207,6 +208,7 @@ export function weatherForLeg(leg, grids, alerts, win, rules, placeName) {
     for (const [h, i] of inWin) {
       const r = rateHour(hrs, i, w, pt.heading);
       if (!r) continue;
+      for (const k of r.kinds || []) hazards.add(k);
       if (LEVELS.indexOf(r.level) > LEVELS.indexOf(pl)) { pl = r.level; pwhy = r.why; from = h.t; to = h.t; }
       else if (r.level === pl) to = h.t;
     }
@@ -239,6 +241,7 @@ export function weatherForLeg(leg, grids, alerts, win, rules, placeName) {
     const hit = leg.points.find((p) => a.ugc.includes(p.zone) || a.ugc.includes(p.county));
     if (!hit) continue;
     if (!warn.some((x) => x.event === a.event)) warn.push({ ...a, level: lv, place: placeName(hit) });
+    for (const k of alertKinds(a.event)) hazards.add(k);
     level = worse(level, lv);
   }
 
@@ -258,7 +261,7 @@ export function weatherForLeg(leg, grids, alerts, win, rules, placeName) {
     }
   }
   const missing = points.filter((p) => p.missing).length;
-  return { level: points.length === missing && !warn.length ? null : level, why, points, warnings: warn, missing };
+  return { level: points.length === missing && !warn.length ? null : level, why, points, warnings: warn, missing, hazards };
 }
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -301,6 +304,18 @@ export function nowIcon(h, dark, rules) {
   return { icon: "☁️", words: "cloudy" };
 }
 
+
+// Hazard words for an NWS warning name.
+export function alertKinds(event) {
+  const e = event.toLowerCase(), k = [];
+  if (/blizzard|winter|snow/.test(e)) k.push("snow");
+  if (/ice|freezing/.test(e)) k.push("ice");
+  if (/wind(?! chill)|blizzard/.test(e)) k.push("wind");
+  if (/chill|cold/.test(e)) k.push("cold");
+  if (/fog/.test(e)) k.push("fog");
+  if (/dust|smoke/.test(e)) k.push("visibility");
+  return k;
+}
 
 // ---------- the week ahead ----------
 // For each day in the next 7, the worst winter weather across a set of grids:

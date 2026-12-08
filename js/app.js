@@ -430,6 +430,7 @@ function renderPage() {
     </div>`);
   }
   let tripLevel = null, totalMi = 0, unverified = false, tripCold = null;
+  const tripHazards = new Set();
   const date = nextDate(day);
   const isToday = dateKey(date) === dateKey(new Date());
   const win = windowFor(date);
@@ -452,8 +453,10 @@ function renderPage() {
     if (level === "good" && roadCounts && roadUnverified(rep)) unverified = true;
     tripCold = coldest(wx);
     const cams = roads ? camerasNearTown(town, roads.cameras, rules.match.in_town_radius_miles) : [];
+    const hz = legHazards(rep, wx, sens, roadCounts);
+    hz.forEach((k) => tripHazards.add(k));
     out.push(legCard(`In and around ${esc(town.name)}`, "Roads within 5 miles of town", level, rep, wx, sens, 0, null, false, cams,
-      stopsLine(town.name, storesAt(town.id), town)));
+      stopsLine(town.name, storesAt(town.id), town), hz));
   } else {
     for (let i = 1; i < trip.length; i++) {
       const a = trip[i - 1], b = trip[i];
@@ -461,6 +464,7 @@ function renderPage() {
       const r = legBlock(a, b, i, ctx, extra);
       out.push(r.html);
       if (r.cold && (!tripCold || r.cold.f < tripCold.f)) tripCold = r.cold;
+      r.hazards?.forEach((k) => tripHazards.add(k));
       totalMi += r.miles;
       lift(r.level);
       if (r.unverified) unverified = true;
@@ -472,7 +476,7 @@ function renderPage() {
     : `${DAY_NAMES[day]} ${date.getMonth() + 1}/${date.getDate()}, ${clock(win.from)}–${clock(win.to)}`;
   $("trip").innerHTML = `
     <div class="trip-head">
-      ${badge(tripLevel === "good" && unverified ? "goodold" : tripLevel)}
+      <div class="badge-col">${badge(tripLevel === "good" && unverified ? "goodold" : tripLevel)}${hazardLine(tripHazards)}</div>
       <div><b>${trip.length > 1 ? trip.map((t) => esc(towns[t].name)).join(" → ") : `In town: ${esc(towns[trip[0]].name)}`}</b><br>
       <span class="quiet">${trip.length > 1 ? `${Math.round(totalMi)} mi of driving · about ${driveTime(totalMi)}` : "No highway legs today"}</span><br>
       ${towns[route.hub].depot ? `<span class="quiet">Depot: <a href="https://www.google.com/maps/search/?api=1&query=${towns[route.hub].depot.lat},${towns[route.hub].depot.lon}" target="_blank" rel="noopener">${esc(towns[route.hub].depot.address.replace(/,\s*[A-Z]{2}$/, ""))} ↗</a></span><br>` : ""}
@@ -561,8 +565,39 @@ function legBlock(a, b, i, ctx, extra = "") {
   // cameras only on this leg's own highways: the router's names plus the NDDOT reports matched to it
   const legRoads = new Set([...leg.roads, ...rep.segments.filter((x) => x.coverMi >= 1).map((x) => x.road)].map(roadBase).filter(Boolean));
   const cams = roads ? camerasForLeg(leg, roads.cameras, reverse, rules.cameras.near_leg_miles, legRoads, cameraTown) : [];
-  return { html: legCard(title, sub, level, rep, wx, sens, i, leg, reverse, cams, extra), level, miles: leg.miles,
-           unverified: level === "good" && roadCounts && roadUnverified(rep), cold: coldest(wx) };
+  const hazards = legHazards(rep, wx, sens, roadCounts);
+  return { html: legCard(title, sub, level, rep, wx, sens, i, leg, reverse, cams, extra, hazards), level, miles: leg.miles,
+           unverified: level === "good" && roadCounts && roadUnverified(rep), cold: coldest(wx), hazards };
+}
+
+// ---------- hazards: one word each, under the rating ----------
+const HAZARD_ORDER = ["closed", "snow", "ice", "rain", "wind", "cold", "fog", "visibility"];
+
+// Everything that raised a leg's rating, as plain words.
+function legHazards(rep, wx, sens, roadCounts) {
+  const h = new Set(wx.hazards || []);
+  if (roadCounts) {
+    for (const seg of rep.segments || []) {
+      if (seg.level === "good") continue;
+      const t = [seg.condition, seg.condition2, seg.visibility, seg.comment].filter(Boolean).join(" ").toLowerCase();
+      if (seg.closed || /closed|no travel|impassable|blocked/.test(t)) h.add("closed");
+      if (/ice|frost|slush|slippery|black/.test(t)) h.add("ice");
+      if (/snow|drift/.test(t)) h.add("snow");
+      if (/visib|fog|smoke|dust/.test(t)) h.add("visibility");
+    }
+  }
+  if (sens.some((x) => x.level)) h.add("ice");
+  const c = coldest(wx);
+  if (c && c.f <= rules.cold.warn_f) h.add("cold");
+  return h;
+}
+
+// "Hazards: snow, ice and wind"
+function hazardLine(set) {
+  const list = HAZARD_ORDER.filter((k) => set?.has(k));
+  if (!list.length) return "";
+  const words = list.length > 1 ? `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}` : list[0];
+  return `<div class="hazards">Hazards: ${words}</div>`;
 }
 
 // The coldest wind chill along a leg's weather points: { f, t, place } or null.
@@ -595,16 +630,18 @@ function logSnapshot(route, level, isToday) {
 }
 
 // The most recent drive still waiting for an answer (today after 1 PM, or the last 3 days).
-function pendingLog() {
+// Only asks about the route that's open: looking at other routes saves their
+// morning rating too, but Ty only answers for the one he ran.
+function pendingLog(routeId) {
   const log = loadObj("roadlog");
   const now = new Date(), today = dateKey(now), oldest = dateKey(new Date(now - 3 * 86400000));
   return Object.entries(log)
-    .filter(([, e]) => !e.answer && e.date >= oldest && (e.date < today || now.getHours() >= 13))
+    .filter(([, e]) => e.route === routeId && !e.answer && e.date >= oldest && (e.date < today || now.getHours() >= 13))
     .sort((a, b) => (a[1].date < b[1].date ? 1 : -1))[0] || null;
 }
 
-function logQuestion() {
-  const p = pendingLog();
+function logQuestion(route) {
+  const p = pendingLog(route.id);
   if (!p) return "";
   const [k, e] = p;
   const when = e.date === dateKey(new Date()) ? "today" : `on ${DAY_NAMES[e.day] || e.date}`;
@@ -614,6 +651,7 @@ function logQuestion() {
       <button class="btn" data-answer="rough">😐 Rough</button>
       <button class="btn" data-answer="bad">😬 Bad</button>
       <button class="btn" data-answer="horrible">☠️ Horrible</button>
+      <button class="linkish" data-answer="notme">I didn't run it</button>
       <button class="linkish" data-answer="skip">Skip</button>
     </div></div>`;
 }
@@ -624,7 +662,9 @@ function hookLogQuestion(box) {
   for (const b of q.querySelectorAll("[data-answer]")) b.onclick = () => {
     const log = loadObj("roadlog");
     const e = log[q.dataset.log];
-    if (e) { e.answer = b.dataset.answer; e.answeredAt = new Date().toISOString(); saveObj("roadlog", log); }
+    if (b.dataset.answer === "notme") delete log[q.dataset.log];     // wasn't his route that day: forget it
+    else if (e) { e.answer = b.dataset.answer; e.answeredAt = new Date().toISOString(); }
+    saveObj("roadlog", log);
     renderLogTally();
     render();
   };
@@ -633,7 +673,8 @@ function hookLogQuestion(box) {
 function renderLogTally() {
   const el = $("log-tally");
   if (!el) return;
-  const rows = Object.values(loadObj("roadlog")).filter((e) => e.answer && e.answer !== "skip").sort((a, b) => (a.date < b.date ? 1 : -1));
+  const rows = Object.entries(loadObj("roadlog")).map(([k, e]) => ({ ...e, key: k }))
+    .filter((e) => e.answer && e.answer !== "skip").sort((a, b) => (a.date < b.date ? 1 : -1));
   if (!rows.length) { el.innerHTML = "No drives rated yet. After a day's drive the app asks how the roads were; your answers show here."; return; }
   let match = 0, cautious = 0, missed = 0;
   const grid = {};
@@ -656,9 +697,18 @@ function renderLogTally() {
       ${APP_ROWS.map(([r, l]) => `<tr><th>${l}</th>${YOU_COLS.map(([c]) => cell(r, c)).join("")}</tr>`).join("")}
     </table>
     <span class="quiet">Green: you agreed. Amber: the app warned more than needed. Red: the roads were worse than it said.</span>
-    <details><summary>Show every drive</summary><ul class="log-list">${rows.map((e) =>
-      `<li>${esc(e.date)} ${DAY_NAMES[e.day] || ""} · route ${esc(e.route)} · app: ${LEVEL[e.said]?.label || e.said}${e.said === "goodold" ? " (old reports)" : ""} · you: ${esc(e.answer)}</li>`).join("")}</ul></details>`;
+    <details${logListOpen ? " open" : ""}><summary>Show every drive</summary><ul class="log-list">${rows.map((e) =>
+      `<li>${esc(e.date)} ${DAY_NAMES[e.day] || ""} · route ${esc(e.route)} · app: ${LEVEL[e.said]?.label || e.said}${e.said === "goodold" ? " (old reports)" : ""} · you: ${esc(e.answer)}
+       <button class="linkish danger del" data-del="${esc(e.key)}" aria-label="Delete this answer">✕</button></li>`).join("")}</ul></details>`;
+  const det = el.querySelector("details");
+  det.ontoggle = () => { logListOpen = det.open; };
+  // answered by mistake (a route he didn't run): take it out
+  for (const b of el.querySelectorAll("[data-del]")) b.onclick = () => {
+    const log = loadObj("roadlog"); delete log[b.dataset.del]; saveObj("roadlog", log);
+    renderLogTally();
+  };
 }
+let logListOpen = false;
 
 // The record for this route and day, shown only when the trip rates Good, so the
 // app never nudges a faster run on bad roads.
@@ -762,7 +812,7 @@ function weekPoints(route) {
 function renderHeadsUp(route, tripCold) {
   const box = $("heads-up");
   const parts = [];
-  const ask = logQuestion();
+  const ask = logQuestion(route);
   if (ask) parts.push(ask);
   const t = (ms) => new Date(ms).toLocaleTimeString([], { hour: "numeric" });
 
@@ -868,6 +918,7 @@ function renderHomeDrive(route, ctx) {
   const path = gridPath(route.hub, home);
   if (!path) { box.hidden = true; return; }
   let level = null, total = 0, unverified = false, missing = false;
+  const homeHazards = new Set();
   const cards = [];
   for (let i = 1; i < path.length; i++) {
     const r = legBlock(path[i - 1], path[i], 100 + i, ctx);
@@ -876,10 +927,11 @@ function renderHomeDrive(route, ctx) {
     if (r.level) level = worse(level || "good", r.level);
     if (r.unverified) unverified = true;
     if (r.missing) missing = true;
+    r.hazards?.forEach((k) => homeHazards.add(k));
   }
   box.innerHTML = `
     <div class="trip-head">
-      ${badge(level === "good" && unverified ? "goodold" : level)}
+      <div class="badge-col">${badge(level === "good" && unverified ? "goodold" : level)}${hazardLine(homeHazards)}</div>
       <div><b>🏠 Drive home: ${path.map((t) => esc(towns[t].name)).join(" → ")}</b><br>
       <span class="quiet">${missing ? "at least " : ""}${Math.round(total)} mi · about ${driveTime(total)} · main highways only</span><br>
       <span class="quiet">Same weather window as the trip above. Rated on its own; it doesn't change the trip's level.</span></div>
@@ -1250,7 +1302,7 @@ function linkify(text) {
   return esc(text).replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener">${u.length > 40 ? u.slice(0, 40) + "…" : u}</a>`);
 }
 
-function legCard(title, sub, level, rep, wx, sens, i, leg, reverse, cams = [], extra = "") {
+function legCard(title, sub, level, rep, wx, sens, i, leg, reverse, cams = [], extra = "", hazards = null) {
   const key = leg ? `${leg.id}|${reverse ? "r" : "f"}` : `town|${i}`;
   const wxLine = wx.loading && !wx.why ? "Checking the forecast…"
     : wx.failed && !wx.why ? `Forecast couldn't be loaded. <button class="linkish" data-wx-retry>Retry</button>`
@@ -1260,7 +1312,7 @@ function legCard(title, sub, level, rep, wx, sens, i, leg, reverse, cams = [], e
   return `
     <div class="leg${openLegs[key] ? " open" : ""}">
       <div class="leg-head" data-open="${i}" data-key="${esc(key)}" role="button" tabindex="0" aria-label="${title.replace(/<[^>]+>/g, "")}, show details">
-        ${badge(level === "good" && rep.roadCounts && roadUnverified(rep) ? "goodold" : level)}
+        <div class="badge-col">${badge(level === "good" && rep.roadCounts && roadUnverified(rep) ? "goodold" : level)}${hazardLine(hazards)}</div>
         <div class="leg-text"><b>${title}</b><br>
           <span class="quiet">${sub}</span>
           ${extra}
