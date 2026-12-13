@@ -7,7 +7,7 @@ const VERSION = "?v=dev";
 const CACHE = `route-check-${VERSION.slice(3)}`;
 const SHELL = [
   "./", "index.html", "manifest.webmanifest", `styles.css${VERSION}`,
-  ...["app", "roads", "weather", "sun", "sheet", "legbuild"].map((f) => `js/${f}.js${VERSION}`),
+  ...["app", "roads", "weather", "sun", "sheet", "legbuild", "facts"].map((f) => `js/${f}.js${VERSION}`),
   ...["towns", "routes", "legs", "rules", "places", "depots"].map((f) => `data/${f}.json`),
   "icons/icon-192.png", "icons/icon-512.png",
 ];

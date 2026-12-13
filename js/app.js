@@ -3,6 +3,7 @@ import { gridHours, activeAlerts, weatherForLeg, windowFor, clock, currentHour, 
 import { sunTimes } from "./sun.js?v=dev";
 import { parseSheet, stopsFromSheet, guessHub } from "./sheet.js?v=dev";
 import { buildLeg, savedBuiltLegs, nwsPoint } from "./legbuild.js?v=dev";
+import { renderFacts } from "./facts.js?v=dev";
 
 const DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 const DAY_NAMES = { mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri", sat: "Sat", sun: "Sun" };
@@ -1561,6 +1562,44 @@ async function loadRoads() {
   renderFreshness();
 }
 
+// ---------- tabs ----------
+let tab = "roads";
+function setupTabs() {
+  for (const b of $("tabs").querySelectorAll("button")) b.onclick = () => showTab(b.dataset.tab);
+}
+function showTab(name) {
+  tab = name;
+  for (const b of $("tabs").querySelectorAll("button")) {
+    b.classList.toggle("on", b.dataset.tab === name);
+    b.setAttribute("aria-selected", b.dataset.tab === name);
+  }
+  for (const el of document.querySelectorAll("main > [data-tab]")) {
+    if (el.id === "heads-up" || el.id === "home-drive") { el.classList.toggle("tab-off", name !== "roads"); continue; }
+    el.hidden = el.dataset.tab !== name;
+  }
+  if (name === "facts") renderFactsTab();
+  if (name === "log") { renderLogTally(); renderTimesList(); }
+  window.scrollTo(0, 0);
+}
+
+// The stores for a route's day: its route sheet if there is one, else routes.json.
+function storesForFacts(route, d) {
+  const sd = sheetFor(route, d)?.days[d];
+  if (sd) return sd.towns.flatMap((t) => t.stores.map((x) => [t.id, x.name]));
+  return (route.stores?.[d] || []).map(([t, name]) => [t, name]);
+}
+
+function renderFactsTab() {
+  renderFacts($("facts"), {
+    routes, towns, findLeg,
+    stopsFor: (r, d) => currentStops(r, d).stops,
+    storesFor: storesForFacts,
+    times: loadObj("times"),
+  });
+  renderWxRecords();
+}
+function renderWxRecords() {}
+
 async function start() {
   try {
     const [t, r, l, ru, p, dp] = await Promise.all(["towns", "routes", "legs", "rules", "places", "depots"].map((n) => getJSON(`data/${n}.json`)));
@@ -1589,6 +1628,7 @@ async function start() {
   renderTimesList();
   renderPickers();
   render();
+  setupTabs();
   // soft updates: new road data, fresh weather, and a note when a newer app is live
   setInterval(checkForNews, 60000);
   setInterval(refreshWeather, 15 * 60000);
