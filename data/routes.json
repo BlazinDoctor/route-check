@@ -33,7 +33,7 @@
     {
       "id": "3912", "hub": "williston",
       "trips": {
-        "mon": ["williston"],
+        "mon": ["williston", "culbertson", "williston"],
         "tue": ["williston", "watford-city", "williston"],
         "thu": ["williston"],
         "fri": ["williston", "watford-city", "williston"]
@@ -47,7 +47,8 @@
           ["williston", "Walt's Meats"],
           ["williston", "Circle K (1 of 2)"],
           ["williston", "Circle K (2 of 2)"],
-          ["williston", "Albertsons"]
+          ["williston", "Albertsons"],
+          ["culbertson", "Heritage Grocery"]
         ],
         "tue": [
           ["watford-city", "Cash Wise"],
@@ -207,9 +208,9 @@
     {
       "id": "3164", "hub": "minot",
       "trips": {
-        "mon": ["minot", "bottineau", "belcourt", "dunseith", "minot"],
-        "tue": ["minot", "rugby", "rolla", "cando", "minot"],
-        "thu": ["minot", "rugby", "belcourt", "rolla", "dunseith", "minot"],
+        "mon": ["minot", "bottineau", "dunseith", "minot"],
+        "tue": ["minot", "rugby", "belcourt", "st-john", "rolla", "cando", "leeds", "minot"],
+        "thu": ["minot", "rugby", "rolla", "dunseith", "minot"],
         "fri": ["minot", "bottineau", "minot"]
       },
       "stores": {
@@ -218,21 +219,20 @@
           ["bottineau", "Dakota College"],
           ["bottineau", "SDX Andrews"],
           ["bottineau", "Walmart"],
-          ["belcourt", "One Stop"],
-          ["dunseith", "Dollar General"]
+          ["dunseith", "Dollar General #20332"]
         ],
         "tue": [
           ["rugby", "Dollar General #22947"],
           ["rugby", "Leevers"],
+          ["belcourt", "One Stop"],
+          ["st-john", "Saint John School"],
           ["rolla", "Family Dollar"],
           ["rolla", "Dollar General #19747"],
-          ["rolla", "Saint John School"],
           ["rolla", "Jack & Jill"],
           ["cando", "Dollar General #19477"]
         ],
         "thu": [
           ["rugby", "Dollar General #22947"],
-          ["belcourt", "One Stop"],
           ["rolla", "Dollar General #19747"],
           ["dunseith", "Wayne's"],
           ["dunseith", "Dollar General #20332"]
@@ -241,7 +241,8 @@
           ["bottineau", "Meat Eat"],
           ["bottineau", "Walmart"]
         ]
-      }
+      },
+      "note": "Ty pushes Belcourt to Tuesday. Leeds is only there so the drive home uses US 2, not the back roads."
     },
     {
       "id": "3170", "hub": "devils-lake",

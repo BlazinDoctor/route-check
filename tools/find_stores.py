@@ -52,7 +52,7 @@ ALIASES = {
     "bethel lutheran home": ["bethel"],
     "harvey high school": ["harvey high", "harvey public school", "harvey school"],
     "harvey elementary school": ["elementary", "harvey public school"],
-    "saint john school": ["st. john", "saint john", "st john"],
+    "saint john school": ["school"],
     "one stop": ["one stop"],
     "wayne's": ["wayne"],
     "shawna's": ["shawna"],

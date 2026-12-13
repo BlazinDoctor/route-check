@@ -22,6 +22,7 @@
     {"id": "rugby", "name": "Rugby", "state": "ND", "lat": 48.36542, "lon": -99.99022, "hub": false},
     {"id": "belcourt", "name": "Belcourt", "state": "ND", "lat": 48.84249, "lon": -99.74416, "hub": false},
     {"id": "rolla", "name": "Rolla", "state": "ND", "lat": 48.84362, "lon": -99.60935, "hub": false},
+    {"id": "st-john", "name": "St. John", "state": "ND", "lat": 48.9438, "lon": -99.7131, "hub": false},
     {"id": "cando", "name": "Cando", "state": "ND", "lat": 48.48722, "lon": -99.20247, "hub": false},
     {"id": "leeds", "name": "Leeds", "state": "ND", "lat": 48.28721, "lon": -99.43429, "hub": false},
     {"id": "devils-lake", "name": "Devils Lake", "state": "ND", "lat": 48.11258, "lon": -98.87476, "hub": true},

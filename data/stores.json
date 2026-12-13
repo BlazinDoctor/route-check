@@ -5,6 +5,7 @@
     "williston|Culver's": {"lat": 48.14729, "lon": -103.65629, "osm_name": "Culver's", "addr": "401 Reiger Drive", "how": "only one"},
     "williston|Cash Wise": {"lat": 48.15519, "lon": -103.62762, "osm_name": "CashWise", "addr": "", "how": "only one"},
     "williston|Albertsons": {"lat": 48.1677, "lon": -103.62247, "osm_name": "Albertsons", "addr": "20 26th Street East", "how": "only one"},
+    "culbertson|Heritage Grocery": {"lat": 48.14471, "lon": -104.51724, "osm_name": "Heritage Grocery", "addr": "", "how": "only one"},
     "watford-city|Cash Wise": {"lat": 47.79438, "lon": -103.27957, "osm_name": "Cash Wise Foods Grocery Store", "addr": "113 6th Avenue Southeast", "how": "only one"},
     "minot|Walmart": {"lat": 48.19403, "lon": -101.30018, "osm_name": "WalMart", "addr": "", "how": "only one"},
     "minot|Circle K (south)": {"lat": 48.20099, "lon": -101.29488, "osm_name": "Circle K", "addr": "", "how": "the southernmost"},
@@ -20,9 +21,11 @@
     "minot|Dollar General (1400 21st Ave NW)": {"lat": 48.25905, "lon": -101.31716, "osm_name": "Dollar General", "addr": "1400 21st Ave NW", "how": "by address"},
     "minot|Dollar General (3600 N Broadway)": {"lat": 48.27528, "lon": -101.2955, "osm_name": "Dollar General", "addr": "3600 N BROADWAY, MINOT, ND, 58703", "how": "Census address match"},
     "minot|Dollar General (2745 Burdick Expy)": {"lat": 48.22921, "lon": -101.25196, "osm_name": "Dollar General", "addr": "2745 BURDICK EXPY E, MINOT, ND, 58701", "how": "Census address match"},
+    "bottineau|Onarheim's Dario": {"lat": 48.82931, "lon": -100.44582, "addr": "305 MAIN ST, BOTTINEAU, ND, 58318", "how": "address from Ty", "fixed": true},
     "bottineau|Dakota College": {"lat": 48.83301, "lon": -100.4404, "osm_name": "Dakota College at Bottineau", "addr": "", "how": "only one"},
     "bottineau|SDX Andrews": {"lat": 48.82905, "lon": -100.44992, "osm_name": "Saint Andrews Health Center", "addr": "316 Ohmer Street", "how": "only one"},
-    "bottineau|Walmart": {"lat": 48.81855, "lon": -100.43244, "osm_name": "Walmart Supercenter", "addr": "912 11th Street East", "how": "only one"},
-    "rugby|Leevers": {"lat": 48.36807, "lon": -99.99415, "osm_name": "Leevers Foods", "addr": "215 2nd Avenue Southeast", "how": "only one"}
+    "bottineau|Walmart": {"lat": 48.82066, "lon": -100.43249, "addr": "912 11TH ST E, BOTTINEAU, ND, 58318", "how": "address from Ty", "fixed": true},
+    "rugby|Leevers": {"lat": 48.36807, "lon": -99.99415, "osm_name": "Leevers Foods", "addr": "215 2nd Avenue Southeast", "how": "only one"},
+    "bottineau|Meat Eat": {"lat": 48.82066, "lon": -100.44136, "addr": "302 11TH ST E, BOTTINEAU, ND, 58318", "how": "address from Ty", "fixed": true}
   }
 }
