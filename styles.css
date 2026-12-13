@@ -34,6 +34,8 @@ select {
   border: 1px solid var(--border); border-radius: 2rem; padding: .35rem .85rem; cursor: pointer;
 }
 .chip.on { border-color: var(--accent); background: #1f2b3d; }
+.chip.off { border-style: dashed; }
+.chip .quiet { font-size: .8rem; }
 
 /* level badges: symbol + word, so color isn't needed to read them */
 .badge {

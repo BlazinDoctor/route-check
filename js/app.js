@@ -113,10 +113,52 @@ function renderDays() {
   const link = $("order-link");
   link.href = ORDER_URL.replace("{route}", route.id);
   link.textContent = `Open ordering for route ${route.id} ↗`;
+  const extra = offDayRuns(route.id);
+  if (offDate && !extra.some((r) => r.date === offDate)) offDate = null;
   $("days").innerHTML = days.map((d) =>
-    `<button class="chip${d === day ? " on" : ""}" data-day="${d}" aria-pressed="${d === day}">` +
-    `${DAY_NAMES[d]}${d === today ? " ·today" : ""}</button>`).join("");
-  for (const b of $("days").querySelectorAll("button")) b.onclick = () => { editing = null; homeAsked = false; timeOpen = false; day = b.dataset.day; renderDays(); render(); };
+    `<button class="chip${d === day && !offDate ? " on" : ""}" data-day="${d}" aria-pressed="${d === day && !offDate}">` +
+    `${DAY_NAMES[d]}${d === today ? " ·today" : ""}</button>`).join("") +
+    extra.map((r) => {
+      const on = r.date === offDate, dt = new Date(`${r.date}T12:00:00`);
+      return `<button class="chip off${on ? " on" : ""}" data-day="${r.as}" data-date="${r.date}" aria-pressed="${on}">` +
+        `${DAY_NAMES[DAYS[dt.getDay()]]} ${dt.getMonth() + 1}/${dt.getDate()}${r.date === dateKey(new Date()) ? " ·today" : ""} <span class="quiet">as ${DAY_NAMES[r.as]}</span></button>`;
+    }).join("");
+  for (const b of $("days").querySelectorAll("button")) b.onclick = () => {
+    editing = null; homeAsked = false; timeOpen = false; day = b.dataset.day; offDate = b.dataset.date || null; renderDays(); render();
+  };
+}
+
+// ---------- run days ----------
+// "runs": { "2026-12-16|2221": { date, route, as: "mon" } } — days Ty ran (or will
+// run) a route, typed in with "Log a run". A day also counts as run when he
+// answered the road question or logged a time for it.
+let offDate = null;   // set while an off-day run's chip is picked
+
+// Runs coming up this week on a day that isn't the route's usual one
+// (a Wednesday after a storm, a holiday week), shown as their own day chips.
+function offDayRuns(routeId) {
+  const today = dateKey(new Date()), last = dateKey(new Date(Date.now() + 6 * 86400000));
+  return Object.values(loadObj("runs"))
+    .filter((r) => r.route === routeId && r.date >= today && r.date <= last &&
+      (r.as !== DAYS[new Date(`${r.date}T12:00:00`).getDay()]))
+    .sort((a, b) => (a.date < b.date ? -1 : 1));
+}
+
+// The date being looked at: the picked off-day run's date, or the next date on that weekday.
+function pickedDate() {
+  if (!offDate) return nextDate(day);
+  return offDate === dateKey(new Date()) ? new Date() : new Date(`${offDate}T12:00:00`);
+}
+
+// Every day Ty ran a route, from all three sources: [{ date, route, day }]
+// (day is the weekday trip it ran as).
+function ranDays() {
+  const out = new Map();
+  const add = (date, route, d) => { if (date && route && !out.has(`${date}|${route}`)) out.set(`${date}|${route}`, { date, route, day: d }); };
+  for (const r of Object.values(loadObj("runs"))) if (r.date <= dateKey(new Date())) add(r.date, r.route, r.as);
+  for (const t of Object.values(loadObj("times"))) add(t.date, t.route, t.day);
+  for (const e of Object.values(loadObj("roadlog"))) if (e.answer) add(e.date, e.route, e.day);
+  return [...out.values()].sort((a, b) => (a.date < b.date ? 1 : -1));
 }
 
 // Road report sites for the neighbor states NDDOT doesn't cover.
@@ -442,7 +484,7 @@ function renderLocalTime(route, trip) {
     seen.add(tz);
     text += ` · ${esc(towns[id].name)} is on ${ZONE_NAME[tz] || "another"} time: ${clockIn(tz)}`;
   }
-  $("local-time").innerHTML = `<span>${text}</span> <button class="linkish time-link" id="time-log">⏱ Log a time</button>`;
+  $("local-time").innerHTML = `<span>${text}</span> <button class="linkish time-link" id="time-log">⏱ Log a run</button>`;
   const open = $("time-log");
   if (open) open.onclick = () => { timeOpen = true; render(); };
 }
@@ -478,10 +520,10 @@ function renderPage() {
   }
   const sheet = sheetFor(route, day);
   const sd = sheet?.days[day];
-  const summer = inSummer(nextDate(day));
+  const summer = inSummer(pickedDate());
   const dayTowns = sd ? sd.towns : routeStoresFor(route, day) || [];
   const storesAt = (id, end = false) => openStores(
-    (end ? dayTowns.find((t) => t.key === "end") : dayTowns.find((t) => t.id === id && t.key !== "end"))?.stores || [], nextDate(day));
+    (end ? dayTowns.find((t) => t.key === "end") : dayTowns.find((t) => t.id === id && t.key !== "end"))?.stores || [], pickedDate());
   const schoolsHidden = summer && sd ? sd.towns.reduce((n, t) => n + t.stores.filter((x) => isSchool(x.name)).length, 0) : 0;
   if (sd) {
     const maps = sd.maps?.length ? sd.maps : sd.map ? [sd.map] : sheet.map ? [sheet.map] : [];
@@ -494,7 +536,7 @@ function renderPage() {
   }
   let tripLevel = null, totalMi = 0, unverified = false, tripCold = null;
   const tripHazards = new Set();
-  const date = nextDate(day);
+  const date = pickedDate();
   const isToday = dateKey(date) === dateKey(new Date());
   const win = windowFor(date);
   const alerts = wxAlerts();
@@ -536,7 +578,7 @@ function renderPage() {
 
   const winText = isToday
     ? `today until ${clock(win.to)}`
-    : `${DAY_NAMES[day]} ${date.getMonth() + 1}/${date.getDate()}, ${clock(win.from)}–${clock(win.to)}`;
+    : `${DAY_NAMES[DAYS[date.getDay()]]} ${date.getMonth() + 1}/${date.getDate()}, ${clock(win.from)}–${clock(win.to)}`;
   $("trip").innerHTML = `
     <div class="trip-head">
       <div class="badge-col">${badge(tripLevel === "good" && unverified ? "goodold" : tripLevel)}${hazardLine(tripHazards)}</div>
@@ -806,19 +848,26 @@ function lastDateFor(d) {
 }
 
 function timeForm(route) {
-  const k = `${dateKey(lastDateFor(day))}|${route.id}`;
-  const e = loadObj("times")[k];
+  const d0 = offDate || dateKey(lastDateFor(day));
+  const k = `${d0}|${route.id}`;
+  const e = loadObj("times")[k], r = loadObj("runs")[k];
+  const opts = WORK_DAYS.map((d) => `<option value="${d}"${d === (r?.as || day) ? " selected" : ""}>${FULL_DAY[d]}</option>`).join("");
   return `<div class="time-form" id="time-form">
-    <b>Log a time for route ${esc(route.id)}</b> <span class="quiet">(leaving the depot to back at the depot)</span>
+    <b>Log a run of route ${esc(route.id)}</b>
+    <p class="quiet">The date counts as a day you ran it (for weather records). Past days and days coming up both work.
+      Times are optional, from leaving the depot to back at the depot.</p>
     <div class="time-row">
-      <label>Date <input type="date" id="t-date" value="${dateKey(lastDateFor(day))}"></label>
+      <label>Date <input type="date" id="t-date" value="${d0}"></label>
+      <label id="t-as-wrap">Stops like <select id="t-as">${opts}</select></label>
+    </div>
+    <div class="time-row">
       <label>Start <input type="time" id="t-start" value="${e?.start || ""}"></label>
       <label>Done <input type="time" id="t-end" value="${e?.end || ""}"></label>
     </div>
     <div class="ed-actions">
       <button class="btn primary" id="t-save">Save</button>
       <button class="btn" id="t-cancel">Cancel</button>
-      ${e ? '<button class="linkish danger" id="t-del">Delete this day</button>' : ""}
+      ${e || r ? '<button class="linkish danger" id="t-del">Delete this day</button>' : ""}
     </div>
     <p class="quiet" id="t-msg"></p></div>`;
 }
@@ -827,23 +876,41 @@ let timeOpen = false;
 function hookTimeForm(route) {
   if (!$("time-form")) return;
   const close = () => { timeOpen = false; render(); };
+  // "Stops like" only matters on a day the route doesn't normally run
+  const showAs = () => {
+    const v = $("t-date").value;
+    const wd = v ? DAYS[new Date(`${v}T12:00:00`).getDay()] : day;
+    $("t-as-wrap").hidden = WORK_DAYS.includes(wd);
+  };
+  $("t-date").onchange = showAs; showAs();
   $("t-cancel").onclick = close;
   $("t-save").onclick = () => {
     const date = $("t-date").value, start = $("t-start").value, end = $("t-end").value;
-    if (!date || !start || !end) { $("t-msg").textContent = "Fill in the date, start and done times."; return; }
-    const [sh, sm] = start.split(":").map(Number), [eh, em] = end.split(":").map(Number);
-    const mins = eh * 60 + em - (sh * 60 + sm);
-    if (mins <= 0) { $("t-msg").textContent = "The done time has to be after the start time."; return; }
-    const dd = new Date(`${date}T12:00:00`);
+    if (!date) { $("t-msg").textContent = "Pick the date."; return; }
+    const wd = DAYS[new Date(`${date}T12:00:00`).getDay()];
+    const as = WORK_DAYS.includes(wd) ? wd : $("t-as").value;
+    const k = `${date}|${route.id}`;
     const times = loadObj("times");
-    times[`${date}|${route.id}`] = { date, route: route.id, day: DAYS[dd.getDay()], start, end, mins };
+    if (start || end) {
+      if (!start || !end) { $("t-msg").textContent = "Fill in both times, or leave both blank."; return; }
+      const [sh, sm] = start.split(":").map(Number), [eh, em] = end.split(":").map(Number);
+      const mins = eh * 60 + em - (sh * 60 + sm);
+      if (mins <= 0) { $("t-msg").textContent = "The done time has to be after the start time."; return; }
+      times[k] = { date, route: route.id, day: as, start, end, mins };
+    } else delete times[k];
     saveObj("times", times);
-    renderTimesList();
+    const runs = loadObj("runs");
+    runs[k] = { date, route: route.id, as };
+    saveObj("runs", runs);
+    renderTimesList(); renderDays();
     close();
   };
   if ($("t-del")) $("t-del").onclick = () => {
-    const times = loadObj("times"); delete times[`${$("t-date").value}|${route.id}`]; saveObj("times", times);
-    renderTimesList(); close();
+    const k = `${$("t-date").value}|${route.id}`;
+    const times = loadObj("times"); delete times[k]; saveObj("times", times);
+    const runs = loadObj("runs"); delete runs[k]; saveObj("runs", runs);
+    if (offDate === $("t-date").value) offDate = null;
+    renderTimesList(); renderDays(); close();
   };
 }
 
@@ -851,7 +918,7 @@ function renderTimesList() {
   const el = $("times-list");
   if (!el) return;
   const rows = Object.values(loadObj("times")).sort((a, b) => (a.date < b.date ? 1 : -1));
-  if (!rows.length) { el.innerHTML = "No times logged yet. Use “⏱ Log a time” on a trip."; return; }
+  if (!rows.length) { el.innerHTML = "No times logged yet. Use “⏱ Log a run” on a route."; return; }
   const best = {};
   for (const e of rows) { const k = `${e.route}|${e.day}`; if (!best[k] || e.mins < best[k].mins) best[k] = e; }
   el.innerHTML = `<details><summary>${rows.length} time${rows.length > 1 ? "s" : ""} logged</summary><ul class="log-list">${rows.map((e) =>
@@ -1447,7 +1514,7 @@ function renderFreshness() {
 
 // ---------- backup ----------
 // Everything Ty sets up on the phone, in one file he can keep and restore.
-const BACKUP_KEYS = ["edits", "once", "sheets", "myRoutes", "built-legs", "route", "home", "roadlog", "useLoc", "times"];
+const BACKUP_KEYS = ["edits", "once", "sheets", "myRoutes", "built-legs", "route", "home", "roadlog", "useLoc", "times", "runs", "wxrec"];
 
 function setupBackup() {
   const msg = (t) => { $("backup-msg").textContent = t; };
