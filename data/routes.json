@@ -8,20 +8,20 @@
       },
       "stores": {
         "mon": [
-          ["williston", "Dollar General (1 of 4)"],
-          ["williston", "Dollar General (2 of 4)"],
-          ["williston", "Dollar General (3 of 4)"],
-          ["williston", "Dollar General (4 of 4)"],
+          ["williston", "Dollar General (Bean Dr)"],
+          ["williston", "Dollar General (Dakota Pkwy)"],
+          ["williston", "Dollar General (29th Ave W)"],
+          ["williston", "Dollar General (58th St NW)"],
           ["williston", "Walmart"]
         ],
         "tue": [
           ["williston", "Walmart"]
         ],
         "thu": [
-          ["williston", "Dollar General (1 of 4)"],
-          ["williston", "Dollar General (2 of 4)"],
-          ["williston", "Dollar General (3 of 4)"],
-          ["williston", "Dollar General (4 of 4)"],
+          ["williston", "Dollar General (Bean Dr)"],
+          ["williston", "Dollar General (Dakota Pkwy)"],
+          ["williston", "Dollar General (29th Ave W)"],
+          ["williston", "Dollar General (58th St NW)"],
           ["williston", "Walmart"]
         ],
         "fri": [
@@ -45,8 +45,8 @@
           ["williston", "Bethel Lutheran Home"],
           ["williston", "Broken Horn Meats"],
           ["williston", "Walt's Meats"],
-          ["williston", "Circle K (1 of 2)"],
-          ["williston", "Circle K (2 of 2)"],
+          ["williston", "Circle K (Chandler Blvd)"],
+          ["williston", "Circle K (58th St W)"],
           ["williston", "Albertsons"],
           ["culbertson", "Heritage Grocery"]
         ],

@@ -1432,7 +1432,14 @@ function stopsLine(label, stores, town) {
   if (!stores.length) return "";
   // one store per line, so a long in-town list reads at a glance; tap a store
   // for Google Maps directions to it (Google finds "Store, Town, ND" itself)
-  const go = (s) => `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${s.name}, ${town.name}, ${town.state || "ND"}`)}`;
+  // with a known street address, Google goes straight to that store
+  const where = (s) => {
+    const a = storeSpots[`${town.id}|${s.name}`]?.addr;
+    const name = s.name.replace(/\s*\(.*\)|\s*#\d+/g, "");
+    if (a && /^\d/.test(a)) return a.includes(",") ? `${name}, ${a}` : `${name}, ${a}, ${town.name}, ${town.state || "ND"}`;
+    return `${s.name}, ${town.name}, ${town.state || "ND"}`;
+  };
+  const go = (s) => `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(where(s))}`;
   return `<div class="line"><span class="tag">Stops</span> <b>${esc(label)}</b>
     <ul class="store-list">${stores.map((s) => `<li><a class="store-go" href="${go(s)}" target="_blank" rel="noopener">${esc(s.name)} <span aria-hidden="true">↗</span></a>${s.note ? `<div class="store-note">${esc(s.note)}</div>` : ""}</li>`).join("")}</ul></div>`;
 }
