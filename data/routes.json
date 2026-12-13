@@ -117,6 +117,42 @@
         "thu": ["dickinson", "killdeer", "dickinson"],
         "tue": ["dickinson"], "fri": ["dickinson"]
       }
+    },
+    {
+      "id": "1652", "hub": "grand-forks",
+      "trips": {
+        "mon": ["grand-forks", "grand-forks-afb", "emerado", "larimore", "grand-forks"],
+        "tue": ["grand-forks"],
+        "thu": ["grand-forks", "larimore", "grand-forks"],
+        "fri": ["grand-forks", "grand-forks-afb", "emerado", "grand-forks"]
+      },
+      "maybe": "Stop order guessed. Tuesday is Target in Grand Forks."
+    },
+    {
+      "id": "1653", "hub": "grand-forks",
+      "trips": {
+        "mon": ["grand-forks", "northwood", "hatton", "mayville", "thompson", "grand-forks"],
+        "tue": ["grand-forks", "hillsboro", "grand-forks"],
+        "thu": ["grand-forks", "northwood", "hatton", "mayville", "grand-forks"],
+        "fri": ["grand-forks", "hillsboro", "grand-forks"]
+      },
+      "maybe": "Stop order guessed; Ty runs it the week of Dec 14 and will fix it if needed."
+    },
+    {
+      "id": "1654", "hub": "grand-forks",
+      "trips": {
+        "mon": ["grand-forks", "manvel", "grafton", "hoople", "cavalier", "hallock", "grand-forks"],
+        "tue": ["grand-forks", "park-river", "edinburg", "mountain", "langdon", "walhalla", "grand-forks"],
+        "thu": ["grand-forks", "grafton", "cavalier", "pembina", "hallock", "grand-forks"],
+        "fri": ["grand-forks", "grafton", "park-river", "grand-forks"]
+      }
+    },
+    {
+      "id": "1655", "hub": "grand-forks",
+      "trips": {
+        "mon": ["grand-forks", "east-grand-forks", "crookston", "grand-forks"], "tue": ["grand-forks", "east-grand-forks", "crookston", "grand-forks"],
+        "thu": ["grand-forks", "east-grand-forks", "crookston", "grand-forks"], "fri": ["grand-forks", "east-grand-forks", "crookston", "grand-forks"]
+      }
     }
   ],
   "extra_legs": [

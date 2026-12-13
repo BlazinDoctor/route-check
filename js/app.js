@@ -119,8 +119,19 @@ function renderDays() {
   for (const b of $("days").querySelectorAll("button")) b.onclick = () => { editing = null; homeAsked = false; timeOpen = false; day = b.dataset.day; renderDays(); render(); };
 }
 
+// Road report sites for the neighbor states NDDOT doesn't cover.
+const STATE_511 = {
+  MN: ["Minnesota", "https://511mn.org/"],
+  MT: ["Montana", "https://www.mdt511.com/"],
+};
+function noReports(rep) {
+  const other = STATE_511[rep.otherState];
+  if (other) return `No road reports here: NDDOT doesn't cover ${other[0]}. Check <a href="${other[1]}" target="_blank" rel="noopener">${other[0]} 511</a>.`;
+  return "No road reports here. NDDOT only reports on state highways, not city or county roads.";
+}
+
 function segmentList(rep) {
-  if (!rep.segments.length) return '<p class="quiet">No road reports here. NDDOT only reports on state highways, not city or county roads.</p>';
+  if (!rep.segments.length) return `<p class="quiet">${noReports(rep)}</p>`;
   return '<ul class="segs">' + rep.segments.map((s) => `
     <li>
       ${badge(s.level === "good" && isOld(s.reported) ? "goodold" : s.level)}
@@ -160,7 +171,7 @@ function roadUnverified(rep) {
 
 function legSummary(rep) {
   if (roadsStale) return `Road reports are out of date. Check ${ND_ROADS}.`;
-  if (!rep.segments.length) return "No road reports here. NDDOT only reports on state highways, not city or county roads.";
+  if (!rep.segments.length) return noReports(rep);
   const worst = rep.segments.reduce((a, b) => (LEVELS.indexOf(b.level) > LEVELS.indexOf(a.level) ? b : a));
   const times = rep.segments.map((s) => s.reported).filter(Boolean).sort();
   let t;
@@ -492,7 +503,7 @@ function renderPage() {
   renderHeadsUp(route, tripCold);
   logSnapshot(route, tripLevel === "good" && unverified ? "goodold" : tripLevel, isToday);
   for (const head of $("trip").querySelectorAll(".leg-head[data-open]")) {
-    head.onclick = () => { head.parentElement.classList.toggle("open"); openLegs[head.dataset.key] = head.parentElement.classList.contains("open"); };
+    head.onclick = (e) => { if (e && e.target.closest && e.target.closest("a")) return; head.parentElement.classList.toggle("open"); openLegs[head.dataset.key] = head.parentElement.classList.contains("open"); };
     head.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); head.click(); } };
   }
   $("edit").onclick = () => { editing = { stops: [...cur.stops] }; render(); window.scrollTo(0, $("trip").offsetTop - 10); };
@@ -557,6 +568,8 @@ function legBlock(a, b, i, ctx, extra = "") {
     .map((p) => ({ ...p, heading: headingAt(leg, p, reverse) }));
   const rep = roads && !roadsStale ? reportsForLeg(leg, roads, rules, reverse)
                                    : { segments: [], incidents: [], level: null, coverage: 0 };
+  const outside = [towns[a], towns[b]].find((t) => t.state && t.state !== "ND");
+  if (outside) rep.otherState = outside.state;
   const wx = weatherFor({ points: pts }, alerts, win);
   const sens = isToday && roads && !roadsStale
     ? sensorsNear(legLinePoints(leg, reverse), roads.sensors, rules, rules.sensors.near_leg_miles) : [];
@@ -938,7 +951,7 @@ function renderHomeDrive(route, ctx) {
     </div>` + cards.join("");
   box.hidden = false;
   for (const head of box.querySelectorAll(".leg-head[data-open]")) {
-    head.onclick = () => { head.parentElement.classList.toggle("open"); openLegs[head.dataset.key] = head.parentElement.classList.contains("open"); };
+    head.onclick = (e) => { if (e && e.target.closest && e.target.closest("a")) return; head.parentElement.classList.toggle("open"); openLegs[head.dataset.key] = head.parentElement.classList.contains("open"); };
   }
   for (const b of box.querySelectorAll("[data-cam]")) b.onclick = () => openViewer(+b.dataset.cam);
 }

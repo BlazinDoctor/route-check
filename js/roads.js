@@ -57,7 +57,7 @@ function nearest(cells, p) {
 
 // "US 52 Business", "US 52B", "ND 200 ALT", "ND 200A" -> "US 52", "ND 200"
 export function roadBase(name) {
-  const m = /^(I|US|ND|MT|CR)[\s-]*(\d+)/i.exec((name || "").trim());
+  const m = /^(I|US|ND|MT|MN|CR)[\s-]*(\d+)/i.exec((name || "").trim());
   return m ? `${m[1].toUpperCase()} ${m[2]}` : null;
 }
 

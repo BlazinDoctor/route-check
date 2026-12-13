@@ -1,5 +1,5 @@
 {
-  "note": "Town centers from the US Census 2023 Gazetteer; the casino from OpenStreetMap.",
+  "note": "Town centers from the US Census 2023 Gazetteer; the casino and the Minnesota towns from OpenStreetMap.",
   "towns": [
     {"id": "williston", "name": "Williston", "state": "ND", "lat": 48.1895, "lon": -103.64912, "hub": true},
     {"id": "ray", "name": "Ray", "state": "ND", "lat": 48.33542, "lon": -103.17327, "hub": false},
@@ -63,6 +63,27 @@
     {"id": "casino", "name": "Spirit Lake Casino", "state": "ND", "lat": 48.016009, "lon": -98.908075, "hub": false},
     {"id": "churchs-ferry", "name": "Churchs Ferry", "state": "ND", "lat": 48.2686, "lon": -99.1944, "hub": false},
     {"id": "grand-forks", "name": "Grand Forks", "state": "ND", "lat": 47.9196, "lon": -97.0873, "hub": true},
-    {"id": "fargo", "name": "Fargo", "state": "ND", "lat": 46.8647, "lon": -96.8291, "hub": true}
+    {"id": "fargo", "name": "Fargo", "state": "ND", "lat": 46.8647, "lon": -96.8291, "hub": true},
+    {"id": "grand-forks-afb", "name": "Grand Forks AFB", "state": "ND", "lat": 47.9557, "lon": -97.3913, "hub": false},
+    {"id": "emerado", "name": "Emerado", "state": "ND", "lat": 47.9286, "lon": -97.3616, "hub": false},
+    {"id": "larimore", "name": "Larimore", "state": "ND", "lat": 47.9091, "lon": -97.627, "hub": false},
+    {"id": "northwood", "name": "Northwood", "state": "ND", "lat": 47.7314, "lon": -97.5652, "hub": false},
+    {"id": "hatton", "name": "Hatton", "state": "ND", "lat": 47.637, "lon": -97.4583, "hub": false},
+    {"id": "mayville", "name": "Mayville", "state": "ND", "lat": 47.4982, "lon": -97.3264, "hub": false},
+    {"id": "thompson", "name": "Thompson", "state": "ND", "lat": 47.7746, "lon": -97.1044, "hub": false},
+    {"id": "hillsboro", "name": "Hillsboro", "state": "ND", "lat": 47.403, "lon": -97.0635, "hub": false},
+    {"id": "manvel", "name": "Manvel", "state": "ND", "lat": 48.0728, "lon": -97.1779, "hub": false},
+    {"id": "grafton", "name": "Grafton", "state": "ND", "lat": 48.4139, "lon": -97.4062, "hub": false},
+    {"id": "hoople", "name": "Hoople", "state": "ND", "lat": 48.5358, "lon": -97.6389, "hub": false},
+    {"id": "cavalier", "name": "Cavalier", "state": "ND", "lat": 48.794, "lon": -97.6226, "hub": false},
+    {"id": "park-river", "name": "Park River", "state": "ND", "lat": 48.3911, "lon": -97.7427, "hub": false},
+    {"id": "edinburg", "name": "Edinburg", "state": "ND", "lat": 48.4955, "lon": -97.863, "hub": false},
+    {"id": "mountain", "name": "Mountain", "state": "ND", "lat": 48.6843, "lon": -97.8648, "hub": false},
+    {"id": "langdon", "name": "Langdon", "state": "ND", "lat": 48.7622, "lon": -98.3753, "hub": false},
+    {"id": "walhalla", "name": "Walhalla", "state": "ND", "lat": 48.921, "lon": -97.917, "hub": false},
+    {"id": "pembina", "name": "Pembina", "state": "ND", "lat": 48.9671, "lon": -97.2469, "hub": false},
+    {"id": "east-grand-forks", "name": "East Grand Forks", "state": "MN", "lat": 47.9317, "lon": -97.01758, "hub": false},
+    {"id": "crookston", "name": "Crookston", "state": "MN", "lat": 47.774, "lon": -96.60812, "hub": false},
+    {"id": "hallock", "name": "Hallock", "state": "MN", "lat": 48.77443, "lon": -96.94645, "hub": false}
   ]
 }

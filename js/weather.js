@@ -1,7 +1,7 @@
 // Weather along a leg from the National Weather Service.
 //  - Forecast: the detailed grid data (/gridpoints/{office}/{x},{y}), turned into
 //    one entry per hour. Cached on the phone for 30 minutes per grid.
-//  - Warnings: /alerts/active for ND and MT, matched to each point's forecast zone
+//  - Warnings: /alerts/active for ND, MT and MN, matched to each point's forecast zone
 //    or county.
 // No arrival times: a leg is rated on the worst weather anywhere along it during
 // the driving window for the day (see windowFor).
@@ -118,7 +118,7 @@ export async function activeAlerts(fresh = false) {
   if (!fresh && memo.has(key)) return memo.get(key);
   const cached = fresh ? null : cacheGet(key);
   if (cached) return cached;
-  const p = getJSON(`${API}/alerts/active?area=ND,MT`).then((j) => {
+  const p = getJSON(`${API}/alerts/active?area=ND,MT,MN`).then((j) => {
     const list = j.features.map((a) => {
       const p = a.properties;
       return { event: p.event, headline: p.headline, ugc: p.geocode?.UGC || [],
