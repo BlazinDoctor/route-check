@@ -245,6 +245,16 @@ export function camerasNearTown(town, cameras, radius = 5) {
     .map((x) => withViews(x.c, null, x.d));
 }
 
+// Camera sites within `radius` miles of any of the given spots (the day's
+// stores and the depot), nearest first: an in-town day only shows the cameras
+// on the way between its own stores.
+export function camerasNearSpots(spots, cameras, radius = 1) {
+  return (cameras || [])
+    .map((c) => ({ c, d: Math.min(...spots.map((p) => miles([p.lon, p.lat], [c.lon, c.lat]))) }))
+    .filter((x) => x.d <= radius).sort((a, b) => a.d - b.d)
+    .map((x) => withViews(x.c, null, x.d));
+}
+
 function withViews(c, heading, mi) {
   const angle = (dir) => {
     if (heading == null || !(dir in DIR_DEG)) return dir === "Pavement" ? 999 : 500;

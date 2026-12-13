@@ -1,4 +1,4 @@
-import { reportsForLeg, reportsNearTown, roadBase, sensorsNear, camerasForLeg, camerasNearTown, miles, bearing, LEVELS, worse } from "./roads.js?v=dev";
+import { reportsForLeg, reportsNearTown, roadBase, sensorsNear, camerasForLeg, camerasNearTown, camerasNearSpots, miles, bearing, LEVELS, worse } from "./roads.js?v=dev";
 import { gridHours, activeAlerts, weatherForLeg, windowFor, clock, currentHour, nowIcon, weekStorms } from "./weather.js?v=dev";
 import { sunTimes } from "./sun.js?v=dev";
 import { parseSheet, stopsFromSheet, guessHub } from "./sheet.js?v=dev";
@@ -27,6 +27,7 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 let towns, routes, legs, rules, roads = null, roadsStale = false, routesFile = {};
+let storeSpots = {};   // "town|store name" -> { lat, lon }, from data/stores.json
 
 // ---------- small helpers ----------
 
@@ -558,7 +559,14 @@ function renderPage() {
     lift(level);
     if (level === "good" && roadCounts && roadUnverified(rep)) unverified = true;
     tripCold = coldest(wx);
-    const cams = roads ? camerasNearTown(town, roads.cameras, rules.match.in_town_radius_miles) : [];
+    // cameras near the day's stores when their spots are known, else around town
+    const dayStores = [...storesAt(town.id), ...storesAt(town.id, true)];
+    const spots = dayStores.map((x) => storeSpots[`${town.id}|${x.name}`]).filter(Boolean);
+    const enough = spots.length && spots.length * 2 >= dayStores.length;   // most of the day's stores are known
+    if (enough && town.depot) spots.push(town.depot);
+    const cams = !roads ? [] : enough
+      ? camerasNearSpots(spots, roads.cameras, rules.cameras.store_miles || 1)
+      : camerasNearTown(town, roads.cameras, rules.match.in_town_radius_miles);
     const hz = legHazards(rep, wx, sens, roadCounts);
     hz.forEach((k) => tripHazards.add(k));
     out.push(legCard(`In and around ${esc(town.name)}`, "Roads within 5 miles of town", level, rep, wx, sens, 0, null, false, cams,
@@ -1713,6 +1721,7 @@ async function start() {
     legs = new Map(l.legs.map((x) => [x.id, x]));
     for (const leg of savedBuiltLegs()) if (!legs.has(leg.id)) legs.set(leg.id, leg);
     rules = ru;
+    try { storeSpots = (await getJSON("data/stores.json")).stores || {}; } catch { storeSpots = {}; }
   } catch (e) {
     $("trip").innerHTML = `<p class="warn">The app's data couldn't be loaded (${esc(e.message)}).</p>`;
     return;
