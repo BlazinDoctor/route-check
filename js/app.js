@@ -398,6 +398,37 @@ function renderWeekMiles(route) {
     : `<b>Week: ${unknown ? "at least " : ""}${Math.round(total)} mi</b> · ${parts.join(" · ")}`;
 }
 
+// ---------- local time ----------
+// Towns are on Central time unless towns.json gives a tz (the southwest corner
+// of ND and Montana are on Mountain time).
+const CENTRAL = "America/Chicago";
+const tzOf = (t) => t?.tz || CENTRAL;
+const ZONE_NAME = { "America/Chicago": "Central", "America/Denver": "Mountain" };
+const clockIn = (tz, d = new Date()) =>
+  d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", timeZone: tz, timeZoneName: "short" });
+let localTimeArgs = null;
+
+// "🕒 10:15 PM CST in Minot · Culbertson is on Mountain time: 9:15 PM MST"
+function renderLocalTime(route, trip) {
+  localTimeArgs = [route, trip];
+  const hub = towns[route.hub], hubTz = tzOf(hub);
+  const phoneTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  let text = `🕒 ${clockIn(hubTz)} in ${esc(hub.name)}`;
+  if (hubTz !== CENTRAL && phoneTz !== hubTz) text += ` (${ZONE_NAME[hubTz] || "other"} time)`;
+  // the first town on the day's trip in each other time zone
+  const seen = new Set([hubTz]);
+  for (const id of trip) {
+    const tz = tzOf(towns[id]);
+    if (seen.has(tz)) continue;
+    seen.add(tz);
+    text += ` · ${esc(towns[id].name)} is on ${ZONE_NAME[tz] || "another"} time: ${clockIn(tz)}`;
+  }
+  $("local-time").innerHTML = `<span>${text}</span> <button class="linkish time-link" id="time-log">⏱ Log a time</button>`;
+  const open = $("time-log");
+  if (open) open.onclick = () => { timeOpen = true; render(); };
+}
+setInterval(() => { if (localTimeArgs && !document.hidden && !editing && !sheetEditing) renderLocalTime(...localTimeArgs); }, 30000);
+
 // Every redraw keeps the page where it was scrolled, so updates arriving in the
 // background never jump the screen.
 function render() {
@@ -409,7 +440,7 @@ function render() {
 function renderPage() {
   const routeNow = routes.find((r) => r.id === $("route").value);
   if (routeNow) renderWeekMiles(routeNow);
-  if (sheetEditing || editing) { $("home-drive").hidden = true; }
+  if (sheetEditing || editing) { $("home-drive").hidden = true; $("time-slot").innerHTML = ""; }
   if (sheetEditing) return renderSheetEditor();
   if (editing) return renderEditor();
   camList = [];
@@ -494,9 +525,10 @@ function renderPage() {
       <span class="quiet">Weather checked for ${winText}</span><br>
       ${roadCounts ? "" : `<span class="quiet">Road reports show today’s roads, so they aren’t counted for this day.</span><br>`}
       <button class="btn small" id="edit">✎ Edit stops</button>
-      <button class="linkish time-link" id="time-log">⏱ Log a time</button>
       ${recordBadge(route, tripLevel)}</div>
-    </div>` + (timeOpen ? timeForm(route) : "") + out.join("");
+    </div>` + out.join("");
+  renderLocalTime(route, trip);
+  $("time-slot").innerHTML = timeOpen ? timeForm(route) : "";
 
   hookTimeForm(route);
   renderHomeDrive(route, ctx);
@@ -772,8 +804,6 @@ function timeForm(route) {
 
 let timeOpen = false;
 function hookTimeForm(route) {
-  const open = $("time-log");
-  if (open) open.onclick = () => { timeOpen = true; render(); };
   if (!$("time-form")) return;
   const close = () => { timeOpen = false; render(); };
   $("t-cancel").onclick = close;
