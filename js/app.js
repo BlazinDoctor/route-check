@@ -1598,7 +1598,104 @@ function renderFactsTab() {
   });
   renderWxRecords();
 }
-function renderWxRecords() {}
+// ---------- weather records ----------
+// For every day Ty ran a route, the actual weather along it (Open-Meteo's free
+// history: what happened, not what was forecast), during driving hours 5 AM-9 PM.
+// "wxrec": { "2026-12-10|2221": { final, at, v: { heat: [93, "Harvey"], ... } } }
+// Recent days are looked up again until the history settles (about a week),
+// so a day can be bumped up or down after the fact.
+const WX_KINDS = [
+  { key: "heat",  label: "Heat",       word: "Highest temp",       unit: "°F", most: true },
+  { key: "cold",  label: "Cold",       word: "Lowest temp",        unit: "°F", most: false },
+  { key: "chill", label: "Wind chill", word: "Coldest wind chill", unit: "°F", most: false },
+  { key: "wind",  label: "Wind",       word: "Strongest gust",     unit: " mph", most: true },
+  { key: "rain",  label: "Rain",       word: "Most rain",          unit: " in", most: true },
+  { key: "snow",  label: "Snow",       word: "Most snow",          unit: " in", most: true },
+];
+let wxKind = "heat", wxBusy = false;
+
+async function lookUpRunWeather(run) {
+  const route = routes.find((r) => r.id === run.route);
+  if (!route) return null;
+  const ids = [...new Set([route.hub, ...currentStops(route, run.day).stops])].filter((id) => towns[id]);
+  const ageDays = (Date.now() - new Date(`${run.date}T12:00:00`)) / 86400000;
+  const base = ageDays > 6 ? "https://archive-api.open-meteo.com/v1/archive" : "https://api.open-meteo.com/v1/forecast";
+  const q = new URLSearchParams({
+    latitude: ids.map((id) => towns[id].lat.toFixed(3)).join(","),
+    longitude: ids.map((id) => towns[id].lon.toFixed(3)).join(","),
+    start_date: run.date, end_date: run.date,
+    hourly: "temperature_2m,apparent_temperature,rain,snowfall,wind_gusts_10m",
+    temperature_unit: "fahrenheit", wind_speed_unit: "mph", precipitation_unit: "inch", timezone: "America/Chicago",
+  });
+  const res = await fetch(`${base}?${q}`);
+  if (!res.ok) throw new Error(`weather history ${res.status}`);
+  let j = await res.json();
+  if (!Array.isArray(j)) j = [j];
+  const v = {};
+  const keep = (k, val, town, most) => {
+    if (val == null || Number.isNaN(val)) return;
+    if (!v[k] || (most ? val > v[k][0] : val < v[k][0])) v[k] = [Math.round(val * 100) / 100, town];
+  };
+  j.forEach((loc, i) => {
+    const h = loc.hourly, name = towns[ids[i]].name;
+    let rain = 0, snow = 0;
+    h.time.forEach((t, n) => {
+      const hr = +t.slice(11, 13);
+      if (hr < 5 || hr > 21) return;
+      keep("heat", h.temperature_2m[n], name, true);
+      keep("cold", h.temperature_2m[n], name, false);
+      keep("chill", h.apparent_temperature[n], name, false);
+      keep("wind", h.wind_gusts_10m[n], name, true);
+      rain += h.rain[n] || 0; snow += h.snowfall[n] || 0;
+    });
+    keep("rain", rain, name, true);
+    keep("snow", snow, name, true);
+  });
+  return { final: ageDays > 8, at: Date.now(), v };
+}
+
+async function updateRunWeather() {
+  if (wxBusy) return;
+  wxBusy = true;
+  try {
+    const rec = loadObj("wxrec"), today = dateKey(new Date());
+    const runs = ranDays().filter((r) => r.date <= today);
+    let changed = false;
+    for (const run of runs) {
+      const k = `${run.date}|${run.route}`, e = rec[k];
+      if (e?.final) continue;
+      if (e && Date.now() - e.at < 6 * 3600000) continue;     // looked up in the last 6 hours
+      try { const got = await lookUpRunWeather(run); if (got) { rec[k] = got; changed = true; } } catch { break; }
+    }
+    // a run that was deleted drops out of the records
+    const live = new Set(runs.map((r) => `${r.date}|${r.route}`));
+    for (const k of Object.keys(rec)) if (!live.has(k)) { delete rec[k]; changed = true; }
+    if (changed) saveObj("wxrec", rec);
+  } finally { wxBusy = false; }
+}
+
+function renderWxRecords(lookUp = true) {
+  const el = $("wx-records");
+  if (!el) return;
+  const rec = loadObj("wxrec");
+  const kind = WX_KINDS.find((x) => x.key === wxKind);
+  const rows = Object.entries(rec).filter(([, e]) => e.v?.[kind.key])
+    .map(([k, e]) => ({ date: k.split("|")[0], route: k.split("|")[1], val: e.v[kind.key][0], town: e.v[kind.key][1], final: e.final }))
+    .filter((x) => (kind.key === "rain" ? x.val >= 0.01 : kind.key === "snow" ? x.val >= 0.1 : true))
+    .sort((a, b) => (kind.most ? b.val - a.val : a.val - b.val)).slice(0, 3);
+  const md = (d) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}/${d.slice(2, 4)}`;
+  const runs = ranDays().length;
+  el.innerHTML = `<section class="panel"><h4 style="margin-top:0">Worst days by:</h4>
+    <div class="picker">${WX_KINDS.map((x) => `<button class="chip${x.key === wxKind ? " on" : ""}" data-wx="${x.key}">${x.label}</button>`).join("")}</div>
+    ${rows.length ? `<ol class="facts-list">${rows.map((x) => `<li><b>${esc(x.town)} ${md(x.date)}</b> · ${kind.word}: ${kind.key === "rain" ? x.val.toFixed(2) : kind.key === "snow" ? x.val.toFixed(1) : Math.round(x.val)}${kind.unit}
+        <span class="quiet">route ${esc(x.route)}${x.final ? "" : " · may still change"}</span></li>`).join("")}</ol>`
+      : `<p class="quiet">${runs ? "Nothing yet for this one." : "No run days yet."}</p>`}
+    <p class="quiet">Actual weather (not the forecast) from 5 AM to 9 PM along the route, only on days you ran:
+      days you answered the road question, logged a time, or added with “⏱ Log a run”. ${runs} run day${runs === 1 ? "" : "s"} so far.
+      Weather history from Open-Meteo.</p></section>`;
+  for (const b of el.querySelectorAll("[data-wx]")) b.onclick = () => { wxKind = b.dataset.wx; renderWxRecords(false); };
+  if (lookUp) updateRunWeather().then(() => { if (tab === "facts") renderWxRecords(false); });
+}
 
 async function start() {
   try {
