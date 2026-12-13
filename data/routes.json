@@ -1,20 +1,79 @@
 {
-  "note": "Ty's routes, one trip per weekday. Each trip is the towns in driving order, starting and ending at the hub. A trip of just the hub means in town all day. Town ids are from towns.json.",
+  "note": "Ty's routes, one trip per weekday. Each trip is the towns in driving order, starting and ending at the hub. stores lists each day's stops in order as [town, name] or [town, name, \"summer\"] (only Jun 15-Aug 15; schools are skipped then). A trip of just the hub means in town all day. Town ids are from towns.json.",
   "routes": [
     {
       "id": "3899", "hub": "williston",
       "trips": {
         "mon": ["williston"], "tue": ["williston"], "thu": ["williston"], "fri": ["williston"]
       },
+      "stores": {
+        "mon": [
+          ["williston", "Dollar General (1 of 4)"],
+          ["williston", "Dollar General (2 of 4)"],
+          ["williston", "Dollar General (3 of 4)"],
+          ["williston", "Dollar General (4 of 4)"],
+          ["williston", "Walmart"]
+        ],
+        "tue": [
+          ["williston", "Walmart"]
+        ],
+        "thu": [
+          ["williston", "Dollar General (1 of 4)"],
+          ["williston", "Dollar General (2 of 4)"],
+          ["williston", "Dollar General (3 of 4)"],
+          ["williston", "Dollar General (4 of 4)"],
+          ["williston", "Walmart"]
+        ],
+        "fri": [
+          ["williston", "Walmart"]
+        ]
+      },
       "maybe": "Ray may be added soon"
     },
     {
       "id": "3912", "hub": "williston",
       "trips": {
-        "mon": ["williston", "culbertson", "williston"],
+        "mon": ["williston"],
         "tue": ["williston", "watford-city", "williston"],
         "thu": ["williston"],
         "fri": ["williston", "watford-city", "williston"]
+      },
+      "stores": {
+        "mon": [
+          ["williston", "Culver's"],
+          ["williston", "Cash Wise"],
+          ["williston", "Bethel Lutheran Home"],
+          ["williston", "Broken Horn Meats"],
+          ["williston", "Walt's Meats"],
+          ["williston", "Circle K (1 of 2)"],
+          ["williston", "Circle K (2 of 2)"],
+          ["williston", "Albertsons"]
+        ],
+        "tue": [
+          ["watford-city", "Cash Wise"],
+          ["watford-city", "Family Dollar (Main St)"],
+          ["watford-city", "Dollar General (Main St)"],
+          ["watford-city", "Maverik"],
+          ["watford-city", "Dollar General (Hunters Run)"],
+          ["watford-city", "Family Dollar (Hunters Run)"],
+          ["watford-city", "Circle K (Hunters Run)"]
+        ],
+        "thu": [
+          ["williston", "Culver's"],
+          ["williston", "Cash Wise"],
+          ["williston", "Broken Horn Meats"],
+          ["williston", "Walt's Meats"],
+          ["williston", "Albertsons"]
+        ],
+        "fri": [
+          ["williston", "Culver's"],
+          ["watford-city", "Cash Wise"],
+          ["watford-city", "Family Dollar (Main St)"],
+          ["watford-city", "Dollar General (Main St)"],
+          ["watford-city", "Maverik"],
+          ["watford-city", "Dollar General (Hunters Run)"],
+          ["watford-city", "Family Dollar (Hunters Run)"]
+        ]
       }
     },
     {
@@ -23,6 +82,34 @@
         "mon": ["minot"], "thu": ["minot"],
         "tue": ["minot", "harvey", "velva", "minot"],
         "fri": ["minot", "harvey", "velva", "minot"]
+      },
+      "stores": {
+        "mon": [
+          ["minot", "Walmart"],
+          ["minot", "Family Dollar"],
+          ["minot", "Circle K (south)"]
+        ],
+        "tue": [
+          ["minot", "Walmart"],
+          ["harvey", "Tastee Freez", "summer"],
+          ["harvey", "Harvey High School"],
+          ["harvey", "Harvey Elementary School"],
+          ["harvey", "Hinrichs"],
+          ["harvey", "Leevers"],
+          ["harvey", "Dollar General"],
+          ["velva", "Dollar General"]
+        ],
+        "thu": [
+          ["minot", "Walmart"]
+        ],
+        "fri": [
+          ["minot", "Walmart"],
+          ["harvey", "Tastee Freez", "summer"],
+          ["harvey", "Hinrichs"],
+          ["harvey", "Leevers"],
+          ["harvey", "Dollar General"],
+          ["velva", "Dollar General"]
+        ]
       }
     },
     {
@@ -31,6 +118,44 @@
         "mon": ["minot", "stanley", "new-town", "parshall", "garrison", "minot"],
         "thu": ["minot", "stanley", "new-town", "parshall", "garrison", "minot"],
         "tue": ["minot"], "fri": ["minot"]
+      },
+      "stores": {
+        "mon": [
+          ["minot", "Target"],
+          ["stanley", "Dollar General"],
+          ["stanley", "Cash Wise"],
+          ["new-town", "Jack & Jill"],
+          ["new-town", "Family Dollar"],
+          ["parshall", "Dollar General"],
+          ["parshall", "Food Pride"],
+          ["garrison", "The Market"],
+          ["garrison", "Dollar General"]
+        ],
+        "tue": [
+          ["minot", "Target"],
+          ["minot", "Dollar General (1106 4th Ave NW)"],
+          ["minot", "Dollar General (905 13th Ave SE)"]
+        ],
+        "thu": [
+          ["minot", "Target"],
+          ["stanley", "Dollar General"],
+          ["stanley", "Family Dollar"],
+          ["stanley", "Cash Wise"],
+          ["stanley", "Circle K"],
+          ["new-town", "Jack & Jill"],
+          ["new-town", "Family Dollar"],
+          ["new-town", "United Quality Co-op"],
+          ["parshall", "Family Dollar"],
+          ["parshall", "Dollar General"],
+          ["parshall", "Food Pride"],
+          ["garrison", "The Market"],
+          ["garrison", "Dollar General"]
+        ],
+        "fri": [
+          ["minot", "Target"],
+          ["minot", "Dollar General (1106 4th Ave NW)"],
+          ["minot", "Dollar General (905 13th Ave SE)"]
+        ]
       },
       "maybe": "The regular driver doesn't always run it in this order"
     },
@@ -41,15 +166,81 @@
         "thu": ["minot", "mohall", "kenmare", "burlington", "minot"],
         "tue": ["minot", "minot-afb", "minot"],
         "fri": ["minot", "minot-afb", "minot"]
+      },
+      "stores": {
+        "mon": [
+          ["minot", "Culver's"],
+          ["minot", "Slim Chickens"],
+          ["minot", "Edgewood (near Washington School)"],
+          ["minot", "Cash Wise"],
+          ["westhope", "Westhope Grocery"],
+          ["westhope", "Shawna's"],
+          ["mohall", "Dollar General"],
+          ["mohall", "Jack & Jill"],
+          ["kenmare", "Dollar General"],
+          ["burlington", "Dollar General"]
+        ],
+        "tue": [
+          ["minot-afb", "Minot AFB"],
+          ["minot", "Dollar General (1400 21st Ave NW)"],
+          ["minot", "Dollar General (3600 N Broadway)"],
+          ["minot", "Dollar General (2745 Burdick Expy)"]
+        ],
+        "thu": [
+          ["minot", "Culver's"],
+          ["minot", "Slim Chickens"],
+          ["minot", "Edgewood (near Washington School)"],
+          ["minot", "Cash Wise"],
+          ["mohall", "Dollar General"],
+          ["mohall", "Jack & Jill"],
+          ["kenmare", "Dollar General"],
+          ["burlington", "Dollar General"]
+        ],
+        "fri": [
+          ["minot-afb", "Minot AFB"],
+          ["minot", "Dollar General (1400 21st Ave NW)"],
+          ["minot", "Dollar General (3600 N Broadway)"],
+          ["minot", "Dollar General (2745 Burdick Expy)"]
+        ]
       }
     },
     {
       "id": "3164", "hub": "minot",
       "trips": {
-        "mon": ["minot", "bottineau", "dunseith", "minot"],
-        "tue": ["minot", "rugby", "belcourt", "rolla", "cando", "leeds", "minot"],
-        "thu": ["minot", "rugby", "belcourt", "dunseith", "minot"],
+        "mon": ["minot", "bottineau", "belcourt", "dunseith", "minot"],
+        "tue": ["minot", "rugby", "rolla", "cando", "minot"],
+        "thu": ["minot", "rugby", "belcourt", "rolla", "dunseith", "minot"],
         "fri": ["minot", "bottineau", "minot"]
+      },
+      "stores": {
+        "mon": [
+          ["bottineau", "Onarheim's Dario"],
+          ["bottineau", "Dakota College"],
+          ["bottineau", "SDX Andrews"],
+          ["bottineau", "Walmart"],
+          ["belcourt", "One Stop"],
+          ["dunseith", "Dollar General"]
+        ],
+        "tue": [
+          ["rugby", "Dollar General #22947"],
+          ["rugby", "Leevers"],
+          ["rolla", "Family Dollar"],
+          ["rolla", "Dollar General #19747"],
+          ["rolla", "Saint John School"],
+          ["rolla", "Jack & Jill"],
+          ["cando", "Dollar General #19477"]
+        ],
+        "thu": [
+          ["rugby", "Dollar General #22947"],
+          ["belcourt", "One Stop"],
+          ["rolla", "Dollar General #19747"],
+          ["dunseith", "Wayne's"],
+          ["dunseith", "Dollar General #20332"]
+        ],
+        "fri": [
+          ["bottineau", "Meat Eat"],
+          ["bottineau", "Walmart"]
+        ]
       }
     },
     {

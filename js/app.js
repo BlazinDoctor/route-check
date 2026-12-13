@@ -243,7 +243,26 @@ function inSummer(date) {
   return md >= 615 && md <= 815;
 }
 function openStores(stores, date) {
-  return inSummer(date) ? stores.filter((s) => !isSchool(s.name)) : stores;
+  const summer = inSummer(date);
+  return stores.filter((s) => (summer ? !isSchool(s.name) : s.when !== "summer"));
+}
+
+// The day's stores from routes.json (used when no route sheet covers the day),
+// grouped by town in driving order. Hub stores after the first out-of-town stop
+// are the end-of-day ones, keyed "end".
+function routeStoresFor(route, d) {
+  const list = route.stores?.[d];
+  if (!list?.length) return null;
+  const out = [];
+  let left = false;
+  for (const [id, name, when] of list) {
+    if (id !== route.hub) left = true;
+    const key = id === route.hub && left ? "end" : id;
+    let t = out.find((x) => x.key === key);
+    if (!t) out.push((t = { id, key, stores: [] }));
+    t.stores.push({ name, when });
+  }
+  return out;
 }
 
 function currentStops(route, d) {
@@ -460,7 +479,9 @@ function renderPage() {
   const sheet = sheetFor(route, day);
   const sd = sheet?.days[day];
   const summer = inSummer(nextDate(day));
-  const storesAt = (id) => openStores(sd?.towns.find((t) => t.id === id)?.stores || [], nextDate(day));
+  const dayTowns = sd ? sd.towns : routeStoresFor(route, day) || [];
+  const storesAt = (id, end = false) => openStores(
+    (end ? dayTowns.find((t) => t.key === "end") : dayTowns.find((t) => t.id === id && t.key !== "end"))?.stores || [], nextDate(day));
   const schoolsHidden = summer && sd ? sd.towns.reduce((n, t) => n + t.stores.filter((x) => isSchool(x.name)).length, 0) : 0;
   if (sd) {
     const maps = sd.maps?.length ? sd.maps : sd.map ? [sd.map] : sheet.map ? [sheet.map] : [];
@@ -498,11 +519,11 @@ function renderPage() {
     const hz = legHazards(rep, wx, sens, roadCounts);
     hz.forEach((k) => tripHazards.add(k));
     out.push(legCard(`In and around ${esc(town.name)}`, "Roads within 5 miles of town", level, rep, wx, sens, 0, null, false, cams,
-      stopsLine(town.name, storesAt(town.id), town), hz));
+      stopsLine(town.name, [...storesAt(town.id), ...storesAt(town.id, true)], town), hz));
   } else {
     for (let i = 1; i < trip.length; i++) {
       const a = trip[i - 1], b = trip[i];
-      const extra = (i === 1 ? stopsLine(`Start in ${towns[a].name}`, storesAt(a), towns[a]) : "") + stopsLine(towns[b].name, b === route.hub && i === trip.length - 1 ? [] : storesAt(b), towns[b]);
+      const extra = (i === 1 ? stopsLine(`Start in ${towns[a].name}`, storesAt(a), towns[a]) : "") + stopsLine(towns[b].name, storesAt(b, b === route.hub && i === trip.length - 1), towns[b]);
       const r = legBlock(a, b, i, ctx, extra);
       out.push(r.html);
       if (r.cold && (!tripCold || r.cold.f < tripCold.f)) tripCold = r.cold;
