@@ -293,7 +293,8 @@ function openStores(stores, date) {
 
 // The day's stores from routes.json (used when no route sheet covers the day),
 // grouped by town in driving order. Hub stores after the first out-of-town stop
-// are the end-of-day ones, keyed "end".
+// are the end-of-day ones, keyed "end". A town passed through twice (1655 goes
+// out and back through East Grand Forks) gets one group per visit.
 function routeStoresFor(route, d) {
   const list = route.stores?.[d];
   if (!list?.length) return null;
@@ -302,8 +303,8 @@ function routeStoresFor(route, d) {
   for (const [id, name, when] of list) {
     if (id !== route.hub) left = true;
     const key = id === route.hub && left ? "end" : id;
-    let t = out.find((x) => x.key === key);
-    if (!t) out.push((t = { id, key, stores: [] }));
+    let t = out.at(-1);
+    if (t?.key !== key) out.push((t = { id, key, visit: out.filter((x) => x.key === key).length + 1, stores: [] }));
     t.stores.push({ name, when });
   }
   return out;
@@ -325,8 +326,8 @@ function currentStops(route, d) {
   // same here: a town whose only listed stop is a school is skipped in summer
   const listed = routeStoresFor(route, d) || [];
   const shut = (id) => {
-    const t = listed.find((x) => x.id === id);
-    return t && t.stores.every((x) => isSchool(x.name)) && !openStores(t.stores, nextDate(d)).length;
+    const all = listed.filter((x) => x.id === id).flatMap((x) => x.stores);
+    return all.length && all.every((x) => isSchool(x.name)) && !openStores(all, nextDate(d)).length;
   };
   return { stops: originalStops(route, d).filter((id) => !shut(id)), from: route.trips[d] ? "routes" : "none" };
 }
@@ -530,8 +531,10 @@ function renderPage() {
   const sd = sheet?.days[day];
   const summer = inSummer(pickedDate());
   const dayTowns = sd ? sd.towns : routeStoresFor(route, day) || [];
-  const storesAt = (id, end = false) => openStores(
-    (end ? dayTowns.find((t) => t.key === "end") : dayTowns.find((t) => t.id === id && t.key !== "end"))?.stores || [], pickedDate());
+  // visit: which time through the town this is; the last time also gets anything left over
+  const storesAt = (id, end = false, visit = 1, last = true) => openStores(
+    dayTowns.filter((t) => (end ? t.key === "end" : t.id === id && t.key !== "end" &&
+      ((t.visit || 1) === visit || (last && (t.visit || 1) > visit)))).flatMap((t) => t.stores), pickedDate());
   const schoolsHidden = summer && sd ? sd.towns.reduce((n, t) => n + t.stores.filter((x) => isSchool(x.name)).length, 0) : 0;
   if (sd) {
     const maps = sd.maps?.length ? sd.maps : sd.map ? [sd.map] : sheet.map ? [sheet.map] : [];
@@ -580,7 +583,7 @@ function renderPage() {
   } else {
     for (let i = 1; i < trip.length; i++) {
       const a = trip[i - 1], b = trip[i];
-      const extra = (i === 1 ? stopsLine(`Start in ${towns[a].name}`, storesAt(a), towns[a]) : "") + stopsLine(towns[b].name, storesAt(b, b === route.hub && i === trip.length - 1), towns[b]);
+      const extra = (i === 1 ? stopsLine(`Start in ${towns[a].name}`, storesAt(a), towns[a]) : "") + stopsLine(towns[b].name, storesAt(b, b === route.hub && i === trip.length - 1, trip.slice(1, i + 1).filter((t) => t === b).length, !trip.includes(b, i + 1)), towns[b]);
       const r = legBlock(a, b, i, ctx, extra);
       out.push(r.html);
       if (r.cold && (!tripCold || r.cold.f < tripCold.f)) tripCold = r.cold;

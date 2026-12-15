@@ -577,9 +577,9 @@
       },
       "stores": {
         "mon": [
-          ["grand-forks", "Culver's"],
           ["grand-forks", "Walmart (south)"],
-          ["grand-forks", "Hugo's (32nd Ave S)"],
+          ["grand-forks", "Culver's"],
+          ["grand-forks", "Hugo's 2"],
           ["thompson", "Thompson School"],
           ["mayville", "Miller's"],
           ["mayville", "Family Dollar"],
@@ -589,18 +589,18 @@
           ["northwood", "Dollar General"]
         ],
         "tue": [
-          ["grand-forks", "Culver's"],
           ["grand-forks", "Walmart (south)"],
-          ["grand-forks", "Circle K (S Washington St)"],
+          ["grand-forks", "Culver's"],
           ["grand-forks", "Tufte Manor"],
+          ["grand-forks", "Circle K (S Washington St)"],
           ["grand-forks", "Circle K (32nd Ave S)"],
           ["hillsboro", "Miller's"],
           ["hillsboro", "Dollar General"]
         ],
         "thu": [
-          ["grand-forks", "Culver's"],
           ["grand-forks", "Walmart (south)"],
-          ["grand-forks", "Hugo's (32nd Ave S)"],
+          ["grand-forks", "Culver's"],
+          ["grand-forks", "Hugo's 2"],
           ["mayville", "Miller's"],
           ["mayville", "Family Dollar"],
           ["mayville", "Dollar General"],
@@ -609,8 +609,8 @@
           ["northwood", "Dollar General"]
         ],
         "fri": [
-          ["grand-forks", "Culver's"],
           ["grand-forks", "Walmart (south)"],
+          ["grand-forks", "Culver's"],
           ["hillsboro", "Miller's"],
           ["hillsboro", "Dollar General"]
         ]
@@ -623,13 +623,90 @@
         "tue": ["grand-forks", "park-river", "edinburg", "mountain", "langdon", "walhalla", "grand-forks"],
         "thu": ["grand-forks", "grafton", "cavalier", "pembina", "hallock", "grand-forks"],
         "fri": ["grand-forks", "grafton", "park-river", "grand-forks"]
+      },
+      "stores": {
+        "mon": [
+          ["grand-forks", "Walmart (north)"],
+          ["grand-forks", "Hugo's 3"],
+          ["manvel", "Manvel Town Mart"],
+          ["grafton", "Hugo's 10"],
+          ["grafton", "Dollar General"],
+          ["hoople", "Hoople Grocery"],
+          ["cavalier", "Leevers"],
+          ["cavalier", "Dollar General"],
+          ["hallock", "Miller's"],
+          ["hallock", "Dollar General"]
+        ],
+        "tue": [
+          ["grand-forks", "Walmart (north)"],
+          ["park-river", "Dollar General"],
+          ["park-river", "Jim's SuperValu"],
+          ["edinburg", "Market on Main"],
+          ["mountain", "Chalet Cafe"],
+          ["langdon", "Leevers"],
+          ["langdon", "Dollar General"],
+          ["walhalla", "Dollar General"]
+        ],
+        "thu": [
+          ["grand-forks", "Walmart (north)"],
+          ["grand-forks", "Hugo's 3"],
+          ["grafton", "Hugo's 10"],
+          ["grafton", "Dollar General"],
+          ["cavalier", "Leevers"],
+          ["cavalier", "Dollar General"],
+          ["pembina", "Pembina School"],
+          ["pembina", "DK's Grocery"],
+          ["hallock", "Miller's"],
+          ["hallock", "Dollar General"],
+          ["hallock", "SDX"]
+        ],
+        "fri": [
+          ["grand-forks", "Walmart (north)"],
+          ["grafton", "Family Dollar"],
+          ["park-river", "Dollar General"],
+          ["park-river", "Jim's SuperValu"]
+        ]
       }
     },
     {
       "id": "1655", "hub": "grand-forks",
       "trips": {
-        "mon": ["grand-forks", "east-grand-forks", "crookston", "grand-forks"], "tue": ["grand-forks", "east-grand-forks", "crookston", "grand-forks"],
-        "thu": ["grand-forks", "east-grand-forks", "crookston", "grand-forks"], "fri": ["grand-forks", "east-grand-forks", "crookston", "grand-forks"]
+        "mon": ["grand-forks", "east-grand-forks", "crookston", "east-grand-forks", "grand-forks"],
+        "tue": ["grand-forks", "east-grand-forks", "crookston", "grand-forks"],
+        "thu": ["grand-forks", "east-grand-forks", "crookston", "grand-forks"],
+        "fri": ["grand-forks", "east-grand-forks", "crookston", "east-grand-forks", "grand-forks"]
+      },
+      "stores": {
+        "mon": [
+          ["grand-forks", "Sam's Club"],
+          ["grand-forks", "Hugo's 12"],
+          ["east-grand-forks", "Hugo's 5"],
+          ["crookston", "Hugo's 4"],
+          ["crookston", "Walmart"],
+          ["crookston", "Miller Holmes"],
+          ["crookston", "Circle K"],
+          ["east-grand-forks", "Circle K"],
+          ["east-grand-forks", "Dollar General"],
+          ["grand-forks", "Miller Holmes"]
+        ],
+        "tue": [
+          ["grand-forks", "Sam's Club"],
+          ["east-grand-forks", "Hugo's 5"],
+          ["crookston", "Walmart"]
+        ],
+        "thu": [
+          ["grand-forks", "Sam's Club"],
+          ["grand-forks", "Hugo's 12"],
+          ["east-grand-forks", "Hugo's 5"],
+          ["crookston", "Hugo's 4"],
+          ["crookston", "Walmart"]
+        ],
+        "fri": [
+          ["grand-forks", "Sam's Club"],
+          ["east-grand-forks", "Hugo's 5"],
+          ["crookston", "Walmart"],
+          ["east-grand-forks", "Dollar General"]
+        ]
       }
     }
   ],
