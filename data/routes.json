@@ -481,7 +481,7 @@
         "mon": ["dickinson", "belfield", "bowman", "scranton", "new-england", "dickinson"],
         "thu": ["dickinson", "belfield", "bowman", "new-england", "dickinson"],
         "tue": ["dickinson", "hettinger", "mott", "elgin", "glen-ullin", "richardton", "dickinson"],
-        "fri": ["dickinson", "hettinger", "mott", "elgin", "glen-ullin", "richardton", "dickinson"]
+        "fri": ["dickinson", "bowman", "hettinger", "mott", "elgin", "glen-ullin", "richardton", "dickinson"]
       },
       "stores": {
         "mon": [

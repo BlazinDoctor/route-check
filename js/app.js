@@ -1440,7 +1440,10 @@ function stopsLine(label, stores, town) {
   // for Google Maps directions to it (Google finds "Store, Town, ND" itself)
   // with a known street address, Google goes straight to that store
   const where = (s) => {
-    const a = storeSpots[`${town.id}|${s.name}`]?.addr;
+    const spot = storeSpots[`${town.id}|${s.name}`];
+    // Ty looked this one up by hand: go to his pin, since the address may not resolve
+    if (spot?.how === "pin from Ty") return `${spot.lat},${spot.lon}`;
+    const a = spot?.addr;
     const name = s.name.replace(/\s*\(.*\)|\s*#\d+/g, "");
     if (a && /^\d/.test(a)) return a.includes(",") ? `${name}, ${a}` : `${name}, ${a}, ${town.name}, ${town.state || "ND"}`;
     return `${s.name}, ${town.name}, ${town.state || "ND"}`;
