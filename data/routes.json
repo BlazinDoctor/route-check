@@ -371,11 +371,11 @@
           ["bismarck", "Culver's"],
           ["bismarck", "Family Fare North"],
           ["bismarck", "Baptist Home"],
+          ["bismarck", "Edgewood Village"],
           ["bismarck", "Family Dollar"],
           ["bismarck", "St. Alexius"],
           ["bismarck", "Jack's Steakhouse"],
           ["bismarck", "Pony Express"],
-          ["bismarck", "Edgewood Village"],
           ["bismarck", "The Terrace"]
         ],
         "fri": [
@@ -383,10 +383,11 @@
           ["bismarck", "Family Fare South"],
           ["bismarck", "Cash Wise South"],
           ["bismarck", "Runway Express"],
-          ["bismarck", "Cash Wise North"],
-          ["bismarck", "Family Fare North"],
           ["bismarck", "Missouri Slope Hillview"],
-          ["bismarck", "Missouri Slope Washington"]
+          ["bismarck", "Missouri Slope Washington"],
+          ["bismarck", "Cash Wise North"],
+          ["bismarck", "Culver's"],
+          ["bismarck", "Family Fare North"]
         ]
       }
     },
@@ -512,6 +513,7 @@
           ["dickinson", "Dollar General (Main St S)"]
         ],
         "fri": [
+          ["bowman", "Bronson's (Merchandise)"],
           ["hettinger", "Kennedy's"],
           ["hettinger", "Family Dollar"],
           ["mott", "Oien's"],
