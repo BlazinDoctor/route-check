@@ -257,8 +257,42 @@
       "id": "1650", "hub": "jamestown",
       "trips": {
         "mon": ["jamestown"], "thu": ["jamestown"],
-        "tue": ["jamestown", "valley-city", "wimbledon", "jamestown"],
+        "tue": ["jamestown", "valley-city", "barnes-north", "wimbledon", "jamestown"],
         "fri": ["jamestown", "valley-city", "jamestown"]
+      },
+      "stores": {
+        "mon": [
+          ["jamestown", "Walmart"],
+          ["jamestown", "S&R Truck Stop"],
+          ["jamestown", "Cash Wise"],
+          ["jamestown", "Dollar General"],
+          ["jamestown", "Hugo's"],
+          ["jamestown", "Neighborhood Grocery"]
+        ],
+        "tue": [
+          ["jamestown", "Walmart"],
+          ["valley-city", "Valley City State University"],
+          ["valley-city", "Leevers"],
+          ["valley-city", "Dollar General"],
+          ["valley-city", "Family Dollar"],
+          ["barnes-north", "Barnes County North School"],
+          ["wimbledon", "Wimbledon Grocery Store"]
+        ],
+        "thu": [
+          ["jamestown", "Walmart"],
+          ["jamestown", "S&R Truck Stop"],
+          ["jamestown", "Cash Wise"],
+          ["jamestown", "Dollar General"],
+          ["jamestown", "Hugo's"],
+          ["jamestown", "Neighborhood Grocery"]
+        ],
+        "fri": [
+          ["jamestown", "Walmart"],
+          ["valley-city", "Leevers"],
+          ["valley-city", "Sheyenne Care Center"],
+          ["valley-city", "South Central Food Pantry"],
+          ["valley-city", "Dollar General"]
+        ]
       }
     },
     {
@@ -267,6 +301,36 @@
         "mon": ["bismarck", "mandan", "lincoln", "bismarck"],
         "thu": ["bismarck", "mandan", "lincoln", "bismarck"],
         "tue": ["bismarck"], "fri": ["bismarck"]
+      },
+      "stores": {
+        "mon": [
+          ["bismarck", "Sam's Club"],
+          ["bismarck", "Walmart (Rock Island Pl)"],
+          ["bismarck", "Family Fare (Turnpike Ave)"],
+          ["mandan", "Culver's"],
+          ["mandan", "Family Fare"],
+          ["lincoln", "John's Food Center"],
+          ["lincoln", "Dollar General"]
+        ],
+        "tue": [
+          ["bismarck", "Sam's Club"],
+          ["bismarck", "Walmart (Rock Island Pl)"]
+        ],
+        "thu": [
+          ["bismarck", "Sam's Club"],
+          ["bismarck", "Walmart (Rock Island Pl)"],
+          ["bismarck", "Family Fare (Turnpike Ave)"],
+          ["mandan", "Culver's"],
+          ["mandan", "Family Fare"],
+          ["mandan", "Family Dollar"],
+          ["mandan", "Miller Pointe"],
+          ["mandan", "Edgewood"],
+          ["lincoln", "Dollar General"]
+        ],
+        "fri": [
+          ["bismarck", "Sam's Club"],
+          ["bismarck", "Walmart (Rock Island Pl)"]
+        ]
       }
     },
     {
@@ -274,23 +338,141 @@
       "trips": {
         "mon": ["bismarck"], "tue": ["bismarck"], "thu": ["bismarck"], "fri": ["bismarck"]
       },
-      "maybe": "About 20 stops all over Bismarck"
+      "stores": {
+        "mon": [
+          ["bismarck", "Target"],
+          ["bismarck", "Family Fare South"],
+          ["bismarck", "Cash Wise South"],
+          ["bismarck", "Runway Express"],
+          ["bismarck", "Expressway C-Store"],
+          ["bismarck", "St. Vincent's"],
+          ["bismarck", "Cash Wise North"],
+          ["bismarck", "Culver's"],
+          ["bismarck", "Circle K North"],
+          ["bismarck", "Family Fare North"],
+          ["bismarck", "Baptist Home"],
+          ["bismarck", "PetroServe"],
+          ["bismarck", "Family Dollar"],
+          ["bismarck", "St. Alexius"],
+          ["bismarck", "Circle K South"],
+          ["bismarck", "AmVets"],
+          ["bismarck", "Jack's Steakhouse"]
+        ],
+        "tue": [
+          ["bismarck", "Missouri Slope Washington"]
+        ],
+        "thu": [
+          ["bismarck", "Target"],
+          ["bismarck", "Family Fare South"],
+          ["bismarck", "Cash Wise South"],
+          ["bismarck", "Runway Express"],
+          ["bismarck", "Expressway C-Store"],
+          ["bismarck", "Cash Wise North"],
+          ["bismarck", "Culver's"],
+          ["bismarck", "Family Fare North"],
+          ["bismarck", "Baptist Home"],
+          ["bismarck", "Family Dollar"],
+          ["bismarck", "St. Alexius"],
+          ["bismarck", "Jack's Steakhouse"],
+          ["bismarck", "Pony Express"],
+          ["bismarck", "Edgewood Village"],
+          ["bismarck", "The Terrace"]
+        ],
+        "fri": [
+          ["bismarck", "Target"],
+          ["bismarck", "Family Fare South"],
+          ["bismarck", "Cash Wise South"],
+          ["bismarck", "Runway Express"],
+          ["bismarck", "Cash Wise North"],
+          ["bismarck", "Family Fare North"],
+          ["bismarck", "Missouri Slope Hillview"],
+          ["bismarck", "Missouri Slope Washington"]
+        ]
+      }
     },
     {
       "id": "3168", "hub": "bismarck",
       "trips": {
         "mon": ["bismarck", "mandan", "new-salem", "hazen", "beulah", "bismarck"],
         "thu": ["bismarck", "mandan", "new-salem", "hazen", "beulah", "bismarck"],
-        "tue": ["bismarck", "washburn", "underwood", "wilton", "bismarck"],
+        "tue": ["bismarck", "mandan", "washburn", "underwood", "wilton", "bismarck"],
         "fri": ["bismarck", "mandan", "washburn", "underwood", "wilton", "bismarck"]
+      },
+      "stores": {
+        "mon": [
+          ["bismarck", "Costco"],
+          ["mandan", "Walmart"],
+          ["new-salem", "Dollar General"],
+          ["hazen", "Dollar General"],
+          ["hazen", "Krause's"],
+          ["beulah", "Dollar General"],
+          ["beulah", "Bronson's"]
+        ],
+        "tue": [
+          ["bismarck", "Costco"],
+          ["mandan", "Walmart"],
+          ["washburn", "Krause's"],
+          ["washburn", "Dollar General"],
+          ["underwood", "Dollar General"],
+          ["wilton", "Dollar General"]
+        ],
+        "thu": [
+          ["bismarck", "Costco"],
+          ["mandan", "Walmart"],
+          ["new-salem", "Dollar General"],
+          ["hazen", "Dollar General"],
+          ["hazen", "Krause's"],
+          ["beulah", "Dollar General"],
+          ["beulah", "Bronson's"]
+        ],
+        "fri": [
+          ["bismarck", "Costco"],
+          ["mandan", "Walmart"],
+          ["washburn", "Krause's"],
+          ["washburn", "Dollar General"],
+          ["underwood", "Dollar General"],
+          ["wilton", "Dollar General"]
+        ]
       }
     },
     {
       "id": "3169", "hub": "bismarck",
       "trips": {
         "mon": ["bismarck", "steele", "napoleon", "wishek", "linton", "hazelton", "bismarck"],
-        "thu": ["bismarck", "steele", "napoleon", "wishek", "linton", "hazelton", "bismarck"],
+        "thu": ["bismarck", "steele", "napoleon", "wishek", "linton", "bismarck"],
         "tue": ["bismarck"], "fri": ["bismarck"]
+      },
+      "stores": {
+        "mon": [
+          ["bismarck", "Walmart (Skyline Blvd)"],
+          ["bismarck", "Circle K (Trenton Dr)"],
+          ["bismarck", "Family Fare (Yorktown Dr)"],
+          ["steele", "Kidder County School"],
+          ["steele", "Dollar General"],
+          ["napoleon", "Ken's"],
+          ["napoleon", "Del's"],
+          ["wishek", "Stan's SuperValu"],
+          ["linton", "Dollar General"],
+          ["linton", "Linton Grocery"],
+          ["hazelton", "Hazelton Grocery"]
+        ],
+        "tue": [
+          ["bismarck", "Walmart (Skyline Blvd)"]
+        ],
+        "thu": [
+          ["bismarck", "Walmart (Skyline Blvd)"],
+          ["bismarck", "Family Fare (Yorktown Dr)"],
+          ["steele", "Dollar General"],
+          ["napoleon", "Del's"],
+          ["wishek", "Stan's SuperValu"],
+          ["wishek", "McTwist"],
+          ["wishek", "Big Screen Bar"],
+          ["linton", "Dollar General"],
+          ["linton", "Linton Grocery"]
+        ],
+        "fri": [
+          ["bismarck", "Walmart (Skyline Blvd)"]
+        ]
       }
     },
     {
@@ -299,7 +481,45 @@
         "mon": ["dickinson", "belfield", "bowman", "scranton", "new-england", "dickinson"],
         "thu": ["dickinson", "belfield", "bowman", "new-england", "dickinson"],
         "tue": ["dickinson", "hettinger", "mott", "elgin", "glen-ullin", "richardton", "dickinson"],
-        "fri": ["dickinson", "bowman", "hettinger", "mott", "elgin", "glen-ullin", "richardton", "dickinson"]
+        "fri": ["dickinson", "hettinger", "mott", "elgin", "glen-ullin", "richardton", "dickinson"]
+      },
+      "stores": {
+        "mon": [
+          ["dickinson", "Cash Wise"],
+          ["belfield", "Dollar General"],
+          ["bowman", "Dollar General"],
+          ["bowman", "Bronson's"],
+          ["scranton", "SuperValu"],
+          ["new-england", "Dollar General"],
+          ["dickinson", "Dollar General (Main St S)"]
+        ],
+        "tue": [
+          ["hettinger", "Kennedy's"],
+          ["mott", "Oien's"],
+          ["elgin", "Our Place Cafe"],
+          ["elgin", "Dollar General"],
+          ["glen-ullin", "Dollar General"],
+          ["richardton", "Dollar General"]
+        ],
+        "thu": [
+          ["dickinson", "Cash Wise"],
+          ["belfield", "Dollar General"],
+          ["bowman", "Bowman School"],
+          ["bowman", "SDX Health (every other week)"],
+          ["bowman", "Dollar General"],
+          ["bowman", "Bronson's"],
+          ["new-england", "Dollar General"],
+          ["dickinson", "Dollar General (Main St S)"]
+        ],
+        "fri": [
+          ["hettinger", "Kennedy's"],
+          ["hettinger", "Family Dollar"],
+          ["mott", "Oien's"],
+          ["elgin", "R Family Market"],
+          ["elgin", "Dollar General"],
+          ["glen-ullin", "Dollar General"],
+          ["richardton", "Dollar General"]
+        ]
       }
     },
     {
@@ -308,6 +528,31 @@
         "mon": ["dickinson", "killdeer", "dickinson"],
         "thu": ["dickinson", "killdeer", "dickinson"],
         "tue": ["dickinson"], "fri": ["dickinson"]
+      },
+      "stores": {
+        "mon": [
+          ["dickinson", "Walmart"],
+          ["dickinson", "Family Fare (Roughrider Blvd)"],
+          ["dickinson", "Dollar General (23rd Ave W)"],
+          ["dickinson", "Family Fare (1st St E)"],
+          ["killdeer", "Dollar General"],
+          ["killdeer", "SuperValu"]
+        ],
+        "tue": [
+          ["dickinson", "Walmart"]
+        ],
+        "thu": [
+          ["dickinson", "Walmart"],
+          ["dickinson", "Family Fare (Roughrider Blvd)"],
+          ["dickinson", "Dollar General (23rd Ave W)"],
+          ["dickinson", "Family Fare (1st St E)"],
+          ["killdeer", "Dollar General"],
+          ["killdeer", "SuperValu"]
+        ],
+        "fri": [
+          ["dickinson", "Walmart"],
+          ["dickinson", "Family Dollar"]
+        ]
       }
     },
     {
@@ -387,7 +632,8 @@
     }
   ],
   "extra_legs": [
-    ["williston", "ray"]
+    ["williston", "ray"],
+    ["valley-city", "wimbledon"]
   ],
   "grid_note": "Ty's main highways for driving between hubs: US 85, US 83, US 281, I-29 north-south; US 2 and I-94 east-west. The 'drive home' check only uses these legs.",
   "grid": [

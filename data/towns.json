@@ -36,6 +36,7 @@
     {"id": "jamestown", "name": "Jamestown", "state": "ND", "lat": 46.90585, "lon": -98.69358, "hub": true},
     {"id": "valley-city", "name": "Valley City", "state": "ND", "lat": 46.92257, "lon": -98.00414, "hub": false},
     {"id": "wimbledon", "name": "Wimbledon", "state": "ND", "lat": 47.16907, "lon": -98.45863, "hub": false},
+    {"id": "barnes-north", "name": "Barnes Co. North", "state": "ND", "lat": 47.09761, "lon": -98.36022, "hub": false},
     {"id": "bismarck", "name": "Bismarck", "state": "ND", "lat": 46.81458, "lon": -100.77009, "hub": true},
     {"id": "mandan", "name": "Mandan", "state": "ND", "lat": 46.82948, "lon": -100.88706, "hub": false},
     {"id": "lincoln", "name": "Lincoln", "state": "ND", "lat": 46.76893, "lon": -100.69774, "hub": false},
