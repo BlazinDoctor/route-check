@@ -75,6 +75,21 @@
     "rolla|Jack & Jill": {"lat": 48.85998, "lon": -99.61402, "addr": "18 2nd St NE, Rolla, ND 58367", "how": "address from Ty (Census)", "fixed": true},
     "cando|Dollar General #19477": {"lat": 48.49028, "lon": -99.20966, "addr": "1103 1st Ave, Cando, ND 58324", "how": "address from Ty (OSM)", "fixed": true},
     "dunseith|Wayne's": {"lat": 48.81706, "lon": -100.06112, "addr": "17 Main St, Dunseith, ND 58329", "how": "address from Ty (OSM)", "fixed": true},
-    "bottineau|Meat Eat": {"lat": 48.82066, "lon": -100.44136, "addr": "302 11TH ST E, BOTTINEAU, ND, 58318", "how": "address from Ty", "fixed": true}
+    "bottineau|Meat Eat": {"lat": 48.82066, "lon": -100.44136, "addr": "302 11TH ST E, BOTTINEAU, ND, 58318", "how": "address from Ty", "fixed": true},
+    "grand-forks|Culver's": {"lat": 47.88875, "lon": -97.07829, "addr": "3451 32nd Ave S, Grand Forks, ND 58201", "how": "OSM", "fixed": true},
+    "grand-forks|Walmart (south)": {"lat": 47.88699, "lon": -97.0649, "addr": "2551 32nd Ave S, Grand Forks, ND 58201", "how": "OSM", "fixed": true},
+    "grand-forks|Hugo's (32nd Ave S)": {"lat": 47.89066, "lon": -97.05303, "addr": "1750 32nd Ave S, Grand Forks, ND 58201", "how": "OSM, nearest the south Walmart", "fixed": true},
+    "thompson|Thompson School": {"lat": 47.77554, "lon": -97.10695, "addr": "424 3rd St, Thompson, ND 58278", "how": "address found online", "fixed": true},
+    "mayville|Miller's": {"lat": 47.50151, "lon": -97.32628, "addr": "20 1st St NE, Mayville, ND 58257", "how": "address found online (OSM)", "fixed": true},
+    "mayville|Family Dollar": {"lat": 47.49795, "lon": -97.31636, "addr": "617 3rd St SE, Mayville, ND 58257", "how": "address found online", "fixed": true},
+    "mayville|Dollar General": {"lat": 47.49731, "lon": -97.3098, "addr": "937 3rd St SE, Mayville, ND 58257", "how": "address found online (OSM pin)", "fixed": true},
+    "hatton|Miller's": {"lat": 47.6381, "lon": -97.45809, "addr": "507 7th St, Hatton, ND 58240", "how": "address found online", "fixed": true},
+    "northwood|Miller's": {"lat": 47.73475, "lon": -97.56662, "addr": "104 Main St, Northwood, ND 58267", "how": "address found online", "fixed": true},
+    "northwood|Dollar General": {"lat": 47.74372, "lon": -97.57165, "addr": "880 N Raymond St, Northwood, ND 58267", "how": "address found online (Census)", "fixed": true},
+    "grand-forks|Circle K (S Washington St)": {"lat": 47.88207, "lon": -97.04515, "addr": "4005 S Washington St, Grand Forks, ND 58201", "how": "address from Ty (Census)", "fixed": true},
+    "grand-forks|Tufte Manor": {"lat": 47.8888, "lon": -97.03603, "addr": "3300 Cherry St, Grand Forks, ND 58201", "how": "address from Ty (Census)", "fixed": true},
+    "grand-forks|Circle K (32nd Ave S)": {"lat": 47.88951, "lon": -97.08027, "addr": "3450 32nd Ave S, Grand Forks, ND 58201", "how": "address from Ty (Census)", "fixed": true},
+    "hillsboro|Miller's": {"lat": 47.40296, "lon": -97.06288, "addr": "13 1st St SW, Hillsboro, ND 58045", "how": "address found online", "fixed": true},
+    "hillsboro|Dollar General": {"lat": 47.40258, "lon": -97.06935, "addr": "507 W Caledonia Ave, Hillsboro, ND 58045", "how": "address found online", "fixed": true}
   }
 }

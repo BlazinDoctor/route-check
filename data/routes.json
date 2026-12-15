@@ -323,12 +323,51 @@
     {
       "id": "1653", "hub": "grand-forks",
       "trips": {
-        "mon": ["grand-forks", "northwood", "hatton", "mayville", "thompson", "grand-forks"],
+        "mon": ["grand-forks", "thompson", "mayville", "hatton", "northwood", "grand-forks"],
         "tue": ["grand-forks", "hillsboro", "grand-forks"],
-        "thu": ["grand-forks", "northwood", "hatton", "mayville", "grand-forks"],
+        "thu": ["grand-forks", "mayville", "hatton", "northwood", "grand-forks"],
         "fri": ["grand-forks", "hillsboro", "grand-forks"]
       },
-      "maybe": "Stop order guessed; Ty runs it the week of Dec 14 and will fix it if needed."
+      "stores": {
+        "mon": [
+          ["grand-forks", "Culver's"],
+          ["grand-forks", "Walmart (south)"],
+          ["grand-forks", "Hugo's (32nd Ave S)"],
+          ["thompson", "Thompson School"],
+          ["mayville", "Miller's"],
+          ["mayville", "Family Dollar"],
+          ["mayville", "Dollar General"],
+          ["hatton", "Miller's"],
+          ["northwood", "Miller's"],
+          ["northwood", "Dollar General"]
+        ],
+        "tue": [
+          ["grand-forks", "Culver's"],
+          ["grand-forks", "Walmart (south)"],
+          ["grand-forks", "Circle K (S Washington St)"],
+          ["grand-forks", "Tufte Manor"],
+          ["grand-forks", "Circle K (32nd Ave S)"],
+          ["hillsboro", "Miller's"],
+          ["hillsboro", "Dollar General"]
+        ],
+        "thu": [
+          ["grand-forks", "Culver's"],
+          ["grand-forks", "Walmart (south)"],
+          ["grand-forks", "Hugo's (32nd Ave S)"],
+          ["mayville", "Miller's"],
+          ["mayville", "Family Dollar"],
+          ["mayville", "Dollar General"],
+          ["hatton", "Miller's"],
+          ["northwood", "Miller's"],
+          ["northwood", "Dollar General"]
+        ],
+        "fri": [
+          ["grand-forks", "Culver's"],
+          ["grand-forks", "Walmart (south)"],
+          ["hillsboro", "Miller's"],
+          ["hillsboro", "Dollar General"]
+        ]
+      }
     },
     {
       "id": "1654", "hub": "grand-forks",

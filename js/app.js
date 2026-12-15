@@ -322,7 +322,13 @@ function currentStops(route, d) {
   }
   const edit = loadObj("edits")[k];
   if (edit) return { stops: edit, from: "edit" };
-  return { stops: originalStops(route, d), from: route.trips[d] ? "routes" : "none" };
+  // same here: a town whose only listed stop is a school is skipped in summer
+  const listed = routeStoresFor(route, d) || [];
+  const shut = (id) => {
+    const t = listed.find((x) => x.id === id);
+    return t && t.stores.every((x) => isSchool(x.name)) && !openStores(t.stores, nextDate(d)).length;
+  };
+  return { stops: originalStops(route, d).filter((id) => !shut(id)), from: route.trips[d] ? "routes" : "none" };
 }
 
 // ---------- legs the phone has to build itself ----------
