@@ -605,6 +605,7 @@ function renderPage() {
       <div><b>${trip.length > 1 ? trip.map((t) => esc(towns[t].name)).join(" → ") : `In town: ${esc(towns[trip[0]].name)}`}</b><br>
       <span class="quiet">${trip.length > 1 ? `${Math.round(totalMi)} mi of driving · about ${driveTime(totalMi)}` : "No highway legs today"}</span><br>
       ${towns[route.hub].depot ? `<span class="quiet">Depot: <a href="https://www.google.com/maps/search/?api=1&query=${towns[route.hub].depot.lat},${towns[route.hub].depot.lon}" target="_blank" rel="noopener">${esc(towns[route.hub].depot.address.replace(/,\s*[A-Z]{2}$/, ""))} ↗</a></span><br>` : ""}
+      ${route.warn ? `<span class="warn">⚠️ ${esc(route.warn)}</span><br>` : ""}
       <span class="quiet">Weather checked for ${winText}</span><br>
       ${roadCounts ? "" : `<span class="quiet">Road reports show today’s roads, so they aren’t counted for this day.</span><br>`}
       <button class="btn small" id="edit">✎ Edit stops</button>

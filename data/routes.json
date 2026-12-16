@@ -252,7 +252,48 @@
         "thu": ["devils-lake", "lakota", "cooperstown", "carrington", "new-rockford", "devils-lake"],
         "tue": ["devils-lake", "casino", "fort-totten", "maddock", "fessenden", "devils-lake"],
         "fri": ["devils-lake", "casino", "maddock", "fessenden", "devils-lake"]
-      }
+      },
+      "stores": {
+        "mon": [
+          ["devils-lake", "Walmart"],
+          ["lakota", "Dollar General"],
+          ["cooperstown", "Miller's"],
+          ["cooperstown", "Dollar General"],
+          ["carrington", "Leevers"],
+          ["carrington", "Dollar General"],
+          ["new-rockford", "Dollar General"],
+          ["new-rockford", "Miller's"]
+        ],
+        "tue": [
+          ["devils-lake", "Walmart"],
+          ["devils-lake", "Leevers"],
+          ["devils-lake", "Cedar Inn"],
+          ["devils-lake", "Circle K"],
+          ["casino", "Casino C-Store"],
+          ["fort-totten", "Paul's C-Store"],
+          ["maddock", "Tracy's"],
+          ["fessenden", "Prairie Harvest"]
+        ],
+        "thu": [
+          ["devils-lake", "Walmart"],
+          ["lakota", "Dollar General"],
+          ["cooperstown", "Miller's"],
+          ["cooperstown", "Dollar General"],
+          ["carrington", "Leevers"],
+          ["carrington", "Dollar General"],
+          ["new-rockford", "Dollar General"],
+          ["new-rockford", "Miller's"]
+        ],
+        "fri": [
+          ["devils-lake", "Walmart"],
+          ["devils-lake", "Leevers"],
+          ["devils-lake", "Cedar Inn"],
+          ["casino", "Casino C-Store"],
+          ["maddock", "Tracy's"],
+          ["fessenden", "Prairie Harvest"]
+        ]
+      },
+      "warn": "Missing updated stop order"
     },
     {
       "id": "1650", "hub": "jamestown",
@@ -566,6 +607,7 @@
         "thu": ["grand-forks", "larimore", "grand-forks"],
         "fri": ["grand-forks", "grand-forks-afb", "emerado", "grand-forks"]
       },
+      "warn": "Missing updated stop order",
       "maybe": "Stop order guessed. Tuesday is Target in Grand Forks."
     },
     {
