@@ -609,7 +609,7 @@ function renderPage() {
       <span class="quiet">Weather checked for ${winText}</span><br>
       ${roadCounts ? "" : `<span class="quiet">Road reports show today’s roads, so they aren’t counted for this day.</span><br>`}
       <button class="btn small" id="edit">✎ Edit stops</button>
-      ${wholeDayLinks()}
+      ${wholeDayLinks(route)}
       ${recordBadge(route, tripLevel)}</div>
     </div>
     <div id="run"></div>` + out.join("");
@@ -1447,6 +1447,7 @@ function setupViewer() {
 // wherever the phone is. Google keeps the first 9 stops plus the last and quietly
 // skips the rest (seen on the driver's phone and on a computer). the driver wants 10 at most
 // counting his location, so 9 stops a link; longer days split into even parts.
+// Every day ends back at the shop, so it counts as the last stop.
 const MAPS_MAX_STOPS = 9;
 let dayRun = [];       // { name, town, at } per stop, filled by stopsLine as the day's towns are drawn
 
@@ -1456,16 +1457,22 @@ function mapsRun(run) {
   return `https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=${last}${spots.length ? `&waypoints=${spots.join("%7C")}` : ""}`;
 }
 
-function wholeDayLinks() {
+function shopStop(route) {
+  const depot = towns[route.hub].depot;
+  return depot ? [{ at: `${depot.lat},${depot.lon}` }] : [];
+}
+
+function wholeDayLinks(route) {
   const n = dayRun.length;
   if (n < 2) return "";
-  const parts = Math.ceil(n / MAPS_MAX_STOPS);
+  const shop = shopStop(route), all = [...dayRun, ...shop];
+  const parts = Math.ceil(all.length / MAPS_MAX_STOPS);
   let at = 0;
   return Array.from({ length: parts }, (_, i) => {
-    const run = dayRun.slice(at, at + Math.ceil((n - at) / (parts - i)));
+    const run = all.slice(at, at + Math.ceil((all.length - at) / (parts - i)));
     const from = at + 1;
     at += run.length;
-    const label = parts > 1 ? `Map stops ${from}–${at}` : `Map all ${n} stops`;
+    const label = (parts > 1 ? `Map stops ${from}–${Math.min(at, n)}` : `Map all ${n} stops`) + (at > n ? " + hub" : "");
     return `<a class="btn small day-maps" href="${mapsRun(run)}" target="_blank" rel="noopener">🗺 ${label} ↗</a>`;
   }).join(" ");
 }
@@ -1481,10 +1488,10 @@ function renderRun(route) {
   const key = `${route.id}|${day}`, today = dateKey(new Date());
   const saved = loadObj("run")[key];
   const i = saved?.date === today ? Math.min(Math.max(saved.i, 0), n) : 0;   // n = all done
-  const depot = towns[route.hub].depot;
-  const shop = depot ? mapsRun([{ at: `${depot.lat},${depot.lon}` }]) : "";
+  const home = shopStop(route);
+  const shop = home.length ? mapsRun(home) : "";
   const s = dayRun[i], then = dayRun[i + 1];
-  const go = s ? mapsRun(dayRun.slice(i, i + MAPS_MAX_STOPS)) : shop;
+  const go = s ? mapsRun([...dayRun, ...home].slice(i, i + MAPS_MAX_STOPS)) : shop;
   box.innerHTML = `
     <div class="run-name">${s ? esc(s.name) : "All stops done"}</div>
     <div class="quiet">${s ? `Stop ${i + 1} of ${n} · ${esc(s.town)}${then ? ` · then ${esc(then.name)}` : " · last one"}` : shop ? "GO takes you back to the shop" : ""}</div>
