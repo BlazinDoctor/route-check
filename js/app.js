@@ -1441,10 +1441,10 @@ function setupViewer() {
 }
 
 // Google Maps links for the whole day, stops in driving order, starting from
-// wherever the phone is. Google's docs promise 10 stops a link (9 + the last),
-// but Ty added 15+ by hand on his phone with room for more. The biggest day is 17.
-// If links turn out to drop stops, lower this (10): longer days split into even parts.
-const MAPS_MAX_STOPS = 20;
+// wherever the phone is. Google keeps the first 9 stops plus the last and quietly
+// skips the rest (seen on Ty's phone and on a computer). Ty wants 10 at most
+// counting his location, so 9 stops a link; longer days split into even parts.
+const MAPS_MAX_STOPS = 9;
 let dayRun = [];       // filled by stopsLine as the day's towns are drawn
 
 function wholeDayLinks() {
