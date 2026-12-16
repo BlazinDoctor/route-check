@@ -48,7 +48,8 @@ function age(iso) {
 function driveTime(mi) {
   const min = Math.round((mi / rules.speed_mph) * 60);
   if (min < 60) return `${min} min`;
-  const h = Math.floor(min / 60), m = Math.round((min % 60) / 5) * 5;
+  const near5 = Math.round(min / 5) * 5; // round first, so 3 h 58 becomes 4 h and not 3 h 60
+  const h = Math.floor(near5 / 60), m = near5 % 60;
   return m ? `${h} h ${m} min` : `${h} h`;
 }
 
