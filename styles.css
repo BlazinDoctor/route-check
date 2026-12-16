@@ -148,6 +148,7 @@ textarea {
 }
 .pv-day { padding: .45rem 0; border-bottom: 1px solid var(--border); font-size: .92rem; }
 .sheet-note { margin: 0 0 .6rem; padding: .55rem .7rem; border: 1px solid var(--border); border-radius: .5rem; }
+.btn.small.day-maps { display: inline-block; text-decoration: none; white-space: normal; }
 .sheet-note .btn.small { display: inline-block; margin: .2rem 0 .2rem .4rem; text-decoration: none; }
 .day-note { font-size: .92rem; margin-top: .3rem; }
 input[type="text"] {

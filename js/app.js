@@ -558,6 +558,7 @@ function renderPage() {
   const roadLv = (rep) => { rep.roadCounts = roadCounts; return roadCounts ? rep.level : null; };
   const ctx = { alerts, win, isToday, roadCounts, roadLv };
 
+  dayRun = [];
   if (trip.length === 1) {
     const town = towns[trip[0]];
     const rep = roads && !roadsStale ? reportsNearTown(town, roads, rules) : { segments: [], incidents: [], level: null };
@@ -607,6 +608,7 @@ function renderPage() {
       <span class="quiet">Weather checked for ${winText}</span><br>
       ${roadCounts ? "" : `<span class="quiet">Road reports show today’s roads, so they aren’t counted for this day.</span><br>`}
       <button class="btn small" id="edit">✎ Edit stops</button>
+      ${wholeDayLinks()}
       ${recordBadge(route, tripLevel)}</div>
     </div>` + out.join("");
   renderLocalTime(route, trip);
@@ -1438,6 +1440,29 @@ function setupViewer() {
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("viewer").hidden) closeViewer(); });
 }
 
+// Google Maps links for the whole day, stops in driving order, starting from
+// wherever the phone is. Google's docs promise 10 stops a link (9 + the last),
+// but Ty added 15+ by hand on his phone with room for more. The biggest day is 17.
+// If links turn out to drop stops, lower this (10): longer days split into even parts.
+const MAPS_MAX_STOPS = 20;
+let dayRun = [];       // filled by stopsLine as the day's towns are drawn
+
+function wholeDayLinks() {
+  const n = dayRun.length;
+  if (n < 2) return "";
+  const parts = Math.ceil(n / MAPS_MAX_STOPS);
+  let at = 0;
+  return Array.from({ length: parts }, (_, i) => {
+    const run = dayRun.slice(at, at + Math.ceil((n - at) / (parts - i)));
+    const from = at + 1;
+    at += run.length;
+    const via = run.slice(0, -1).map(encodeURIComponent).join("%7C");
+    const url = `https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=${encodeURIComponent(run.at(-1))}${via ? `&waypoints=${via}` : ""}`;
+    const label = parts > 1 ? `Map stops ${from}–${at}` : `Map all ${n} stops`;
+    return `<a class="btn small day-maps" href="${url}" target="_blank" rel="noopener">🗺 ${label} ↗</a>`;
+  }).join(" ");
+}
+
 function stopsLine(label, stores, town) {
   if (!stores.length) return "";
   // one store per line, so a long in-town list reads at a glance; tap a store
@@ -1452,6 +1477,7 @@ function stopsLine(label, stores, town) {
     if (a && /^\d/.test(a)) return a.includes(",") ? `${name}, ${a}` : `${name}, ${a}, ${town.name}, ${town.state || "ND"}`;
     return `${s.name}, ${town.name}, ${town.state || "ND"}`;
   };
+  dayRun.push(...stores.map(where));
   const go = (s) => `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(where(s))}`;
   return `<div class="line"><span class="tag">Stops</span> <b>${esc(label)}</b>
     <ul class="store-list">${stores.map((s) => `<li><a class="store-go" href="${go(s)}" target="_blank" rel="noopener">${esc(s.name)} <span aria-hidden="true">↗</span></a>${s.note ? `<div class="store-note">${esc(s.note)}</div>` : ""}</li>`).join("")}</ul></div>`;
