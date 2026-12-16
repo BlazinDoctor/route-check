@@ -210,7 +210,7 @@
       "trips": {
         "mon": ["minot", "bottineau", "dunseith", "minot"],
         "tue": ["minot", "rugby", "belcourt", "st-john", "rolla", "cando", "leeds", "minot"],
-        "thu": ["minot", "rugby", "rolla", "dunseith", "minot"],
+        "thu": ["minot", "rugby", "belcourt", "rolla", "dunseith", "minot"],
         "fri": ["minot", "bottineau", "minot"]
       },
       "stores": {
@@ -233,6 +233,7 @@
         ],
         "thu": [
           ["rugby", "Dollar General #22947"],
+          ["belcourt", "One Stop"],
           ["rolla", "Dollar General #19747"],
           ["dunseith", "Wayne's"],
           ["dunseith", "Dollar General #20332"]
@@ -242,7 +243,7 @@
           ["bottineau", "Walmart"]
         ]
       },
-      "note": "Ty pushes Belcourt to Tuesday. Leeds is only there so the drive home uses US 2, not the back roads."
+      "note": "Leeds is only there so the drive home uses US 2, not the back roads."
     },
     {
       "id": "3170", "hub": "devils-lake",
