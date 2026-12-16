@@ -249,9 +249,9 @@
       "id": "3170", "hub": "devils-lake",
       "trips": {
         "mon": ["devils-lake", "lakota", "cooperstown", "carrington", "new-rockford", "devils-lake"],
-        "thu": ["devils-lake", "lakota", "cooperstown", "carrington", "new-rockford", "devils-lake"],
         "tue": ["devils-lake", "casino", "fort-totten", "maddock", "fessenden", "devils-lake"],
-        "fri": ["devils-lake", "casino", "maddock", "fessenden", "devils-lake"]
+        "thu": ["devils-lake", "carrington", "new-rockford", "devils-lake"],
+        "fri": ["devils-lake", "casino", "devils-lake"]
       },
       "stores": {
         "mon": [
@@ -269,6 +269,7 @@
           ["devils-lake", "Leevers"],
           ["devils-lake", "Cedar Inn"],
           ["devils-lake", "Circle K"],
+          ["devils-lake", "Dollar General"],
           ["casino", "Casino C-Store"],
           ["fort-totten", "Paul's C-Store"],
           ["maddock", "Tracy's"],
@@ -276,21 +277,15 @@
         ],
         "thu": [
           ["devils-lake", "Walmart"],
-          ["lakota", "Dollar General"],
-          ["cooperstown", "Miller's"],
-          ["cooperstown", "Dollar General"],
           ["carrington", "Leevers"],
           ["carrington", "Dollar General"],
-          ["new-rockford", "Dollar General"],
-          ["new-rockford", "Miller's"]
+          ["new-rockford", "Dollar General"]
         ],
         "fri": [
           ["devils-lake", "Walmart"],
           ["devils-lake", "Leevers"],
           ["devils-lake", "Cedar Inn"],
-          ["casino", "Casino C-Store"],
-          ["maddock", "Tracy's"],
-          ["fessenden", "Prairie Harvest"]
+          ["casino", "Casino C-Store"]
         ]
       },
       "warn": "Missing updated stop order"
