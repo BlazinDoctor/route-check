@@ -610,7 +610,9 @@ function renderPage() {
       <button class="btn small" id="edit">✎ Edit stops</button>
       ${wholeDayLinks()}
       ${recordBadge(route, tripLevel)}</div>
-    </div>` + out.join("");
+    </div>
+    <div id="run"></div>` + out.join("");
+  renderRun(route);
   renderLocalTime(route, trip);
   $("time-slot").innerHTML = timeOpen ? timeForm(route) : "";
 
@@ -1445,7 +1447,13 @@ function setupViewer() {
 // skips the rest (seen on Ty's phone and on a computer). Ty wants 10 at most
 // counting his location, so 9 stops a link; longer days split into even parts.
 const MAPS_MAX_STOPS = 9;
-let dayRun = [];       // filled by stopsLine as the day's towns are drawn
+let dayRun = [];       // { name, town, at } per stop, filled by stopsLine as the day's towns are drawn
+
+function mapsRun(run) {
+  const spots = run.map((s) => encodeURIComponent(s.at));
+  const last = spots.pop();
+  return `https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=${last}${spots.length ? `&waypoints=${spots.join("%7C")}` : ""}`;
+}
 
 function wholeDayLinks() {
   const n = dayRun.length;
@@ -1456,11 +1464,43 @@ function wholeDayLinks() {
     const run = dayRun.slice(at, at + Math.ceil((n - at) / (parts - i)));
     const from = at + 1;
     at += run.length;
-    const via = run.slice(0, -1).map(encodeURIComponent).join("%7C");
-    const url = `https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=${encodeURIComponent(run.at(-1))}${via ? `&waypoints=${via}` : ""}`;
     const label = parts > 1 ? `Map stops ${from}–${at}` : `Map all ${n} stops`;
-    return `<a class="btn small day-maps" href="${url}" target="_blank" rel="noopener">🗺 ${label} ↗</a>`;
+    return `<a class="btn small day-maps" href="${mapsRun(run)}" target="_blank" rel="noopener">🗺 ${label} ↗</a>`;
   }).join(" ");
+}
+
+// The next-stop bar: prev, GO, next, shop. GO opens the current stop and the ones
+// after it, so the stop named here is always the first one in Google. The place in
+// the list is kept for the day, so closing the app or a shop run doesn't lose it.
+function renderRun(route) {
+  const box = $("run");
+  if (!box) return;
+  const n = dayRun.length;
+  if (!n) { box.innerHTML = ""; return; }
+  const key = `${route.id}|${day}`, today = dateKey(new Date());
+  const saved = loadObj("run")[key];
+  const i = saved?.date === today ? Math.min(Math.max(saved.i, 0), n) : 0;   // n = all done
+  const depot = towns[route.hub].depot;
+  const shop = depot ? mapsRun([{ at: `${depot.lat},${depot.lon}` }]) : "";
+  const s = dayRun[i], then = dayRun[i + 1];
+  const go = s ? mapsRun(dayRun.slice(i, i + MAPS_MAX_STOPS)) : shop;
+  box.innerHTML = `
+    <div class="run-name">${s ? esc(s.name) : "All stops done"}</div>
+    <div class="quiet">${s ? `Stop ${i + 1} of ${n} · ${esc(s.town)}${then ? ` · then ${esc(then.name)}` : " · last one"}` : shop ? "GO takes you back to the shop" : ""}</div>
+    <div class="run-btns">
+      <button class="btn" id="run-prev" aria-label="Previous stop" ${i === 0 ? "disabled" : ""}>‹</button>
+      ${go ? `<a class="btn primary run-go" href="${go}" target="_blank" rel="noopener">GO</a>` : `<span class="run-go"></span>`}
+      <button class="btn" id="run-next" aria-label="Next stop" ${i === n ? "disabled" : ""}>›</button>
+      ${shop ? `<a class="btn run-shop" href="${shop}" target="_blank" rel="noopener" aria-label="Back to the shop">🏭</a>` : ""}
+    </div>`;
+  const move = (to) => {
+    const all = Object.fromEntries(Object.entries(loadObj("run")).filter(([, v]) => v.date === today));
+    all[key] = { date: today, i: to };
+    saveObj("run", all);
+    renderRun(route);
+  };
+  $("run-prev").onclick = () => move(i - 1);
+  $("run-next").onclick = () => move(i + 1);
 }
 
 function stopsLine(label, stores, town) {
@@ -1477,7 +1517,7 @@ function stopsLine(label, stores, town) {
     if (a && /^\d/.test(a)) return a.includes(",") ? `${name}, ${a}` : `${name}, ${a}, ${town.name}, ${town.state || "ND"}`;
     return `${s.name}, ${town.name}, ${town.state || "ND"}`;
   };
-  dayRun.push(...stores.map(where));
+  dayRun.push(...stores.map((s) => ({ name: s.name, town: town.name, at: where(s) })));
   const go = (s) => `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(where(s))}`;
   return `<div class="line"><span class="tag">Stops</span> <b>${esc(label)}</b>
     <ul class="store-list">${stores.map((s) => `<li><a class="store-go" href="${go(s)}" target="_blank" rel="noopener">${esc(s.name)} <span aria-hidden="true">↗</span></a>${s.note ? `<div class="store-note">${esc(s.note)}</div>` : ""}</li>`).join("")}</ul></div>`;
