@@ -1,5 +1,5 @@
 {
-  "note": "Ty's routes, one trip per weekday. Each trip is the towns in driving order, starting and ending at the hub. stores lists each day's stops in order as [town, name] or [town, name, \"summer\"] (only Jun 15-Aug 15; schools are skipped then). A trip of just the hub means in town all day. Town ids are from towns.json.",
+  "note": "The driver's routes, one trip per weekday. Each trip is the towns in driving order, starting and ending at the hub. stores lists each day's stops in order as [town, name] or [town, name, \"summer\"] (only Jun 15-Aug 15; schools are skipped then). A trip of just the hub means in town all day. Town ids are from towns.json.",
   "routes": [
     {
       "id": "3899", "hub": "williston",
@@ -757,7 +757,7 @@
     ["williston", "ray"],
     ["valley-city", "wimbledon"]
   ],
-  "grid_note": "Ty's main highways for driving between hubs: US 85, US 83, US 281, I-29 north-south; US 2 and I-94 east-west. The 'drive home' check only uses these legs.",
+  "grid_note": "The driver's main highways for driving between hubs: US 85, US 83, US 281, I-29 north-south; US 2 and I-94 east-west. The 'drive home' check only uses these legs.",
   "grid": [
     ["williston", "minot"],
     ["minot", "churchs-ferry"],

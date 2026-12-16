@@ -32,7 +32,7 @@ RADIUS_M = 9000         # around a hub city
 SMALL_TOWN_MILES = 2.5  # a small town's stores are within this of its center
 CENSUS = "https://geocoding.geo.census.gov/geocoder/locations/onelineaddress"
 
-# Ty's short names -> words to look for in OpenStreetMap names
+# The driver's short names -> words to look for in OpenStreetMap names
 ALIASES = {
     "minot afb": ["commissary", "exchange", "bx"],
     "cash wise": ["cash wise", "cashwise"],

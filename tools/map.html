@@ -33,7 +33,7 @@ const info = document.getElementById("info");
 
 Promise.all(["legs", "towns", "routes"].map((n) => fetch(`../data/${n}.json`).then((r) => r.json())))
   .then(([legs, towns, routes]) => {
-    // only legs Ty actually drives on a route (not the drive-home highways)
+    // only legs the driver actually drives on a route (not the drive-home highways)
     const used = new Set(), stops = new Set();
     for (const r of routes.routes) for (const trip of Object.values(r.trips)) {
       trip.forEach((t) => stops.add(t));

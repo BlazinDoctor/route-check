@@ -103,7 +103,7 @@ function renderPickers() {
 let day = null;
 function renderDays() {
   const route = routes.find((r) => r.id === $("route").value);
-  // Ty's work days always show; any other day (e.g. a Saturday) only if a route has a trip saved for it
+  // The driver's work days always show; any other day (e.g. a Saturday) only if a route has a trip saved for it
   const sheetDays = Object.keys(sheetFor(route, "mon")?.days || {});
   const days = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"].filter((d) => WORK_DAYS.includes(d) || route.trips[d] || sheetDays.includes(d));
   const today = DAYS[new Date().getDay()];
@@ -132,7 +132,7 @@ function renderDays() {
 }
 
 // ---------- run days ----------
-// "runs": { "2026-12-16|2221": { date, route, as: "mon" } } — days Ty ran (or will
+// "runs": { "2026-12-16|2221": { date, route, as: "mon" } } — days the driver ran (or will
 // run) a route, typed in with "Log a run". A day also counts as run when he
 // answered the road question or logged a time for it.
 let offDate = null;   // set while an off-day run's chip is picked
@@ -153,7 +153,7 @@ function pickedDate() {
   return offDate === dateKey(new Date()) ? new Date() : new Date(`${offDate}T12:00:00`);
 }
 
-// Every day Ty ran a route, from all three sources: [{ date, route, day }]
+// Every day the driver ran a route, from all three sources: [{ date, route, day }]
 // (day is the weekday trip it ran as).
 function ranDays() {
   const out = new Map();
@@ -353,7 +353,7 @@ function ensureLeg(a, b) {
 let editing = null;   // { stops: [...] } while the edit screen is open
 
 // ---------- weather right now (top of the page) ----------
-// At the phone's location if Ty turned that on (remembered), otherwise at the
+// At the phone's location if the driver turned that on (remembered), otherwise at the
 // route's hub. One line: icon, temperature, wind, where.
 
 const nowState = { loc: null, locAt: 0, locPt: null, locKey: "", asking: false, err: "" };
@@ -742,9 +742,9 @@ function coldest(wx) {
 // ---------- how-did-it-go log ----------
 // "roadlog": { "2026-12-07|3164": { date, route, day, said, answer } }
 // said: the trip's rating the last time it was checked that morning (before noon).
-// answer: fine / rough / bad / horrible (or skip), from Ty after the drive. Compared to tune the rules.
+// answer: fine / rough / bad / horrible (or skip), from the driver after the drive. Compared to tune the rules.
 
-// app levels and Ty's answers on the same 0-3 scale
+// app levels and the driver's answers on the same 0-3 scale
 const LOG_RANK = { good: 0, goodold: 0, caution: 1, bad: 2, dontgo: 3, fine: 0, rough: 1, horrible: 3 };
 const APP_ROWS = [["good", "Good"], ["caution", "Caution"], ["bad", "Bad"], ["dontgo", "Don't go"]];
 const YOU_COLS = [["fine", "Fine"], ["rough", "Rough"], ["bad", "Bad"], ["horrible", "Horrible"]];
@@ -763,7 +763,7 @@ function logSnapshot(route, level, isToday) {
 
 // The most recent drive still waiting for an answer (today after 1 PM, or the last 3 days).
 // Only asks about the route that's open: looking at other routes saves their
-// morning rating too, but Ty only answers for the one he ran.
+// morning rating too, but the driver only answers for the one he ran.
 function pendingLog(routeId) {
   const log = loadObj("roadlog");
   const now = new Date(), today = dateKey(now), oldest = dateKey(new Date(now - 3 * 86400000));
@@ -852,7 +852,7 @@ function recordBadge(route, level) {
 
 // ---------- route times (typed in, for fun) ----------
 // "times": { "2026-12-07|3164": { date, route, day, start: "06:10", end: "13:45", mins } }
-// Only days Ty logs count. The record is the shortest time for that route and weekday.
+// Only days the driver logs count. The record is the shortest time for that route and weekday.
 
 const fmtMins = (m) => `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} m`;
 
@@ -1017,7 +1017,7 @@ function renderHeadsUp(route, tripCold) {
 }
 
 // ---------- drive home ----------
-// Ty's main highways (data/routes.json "grid"): US 85, US 83, US 281, I-29 and US 2, I-94.
+// The driver's main highways (data/routes.json "grid"): US 85, US 83, US 281, I-29 and US 2, I-94.
 // The way home is the shortest chain of grid legs; a town that isn't on the grid
 // joins it at the nearest grid town.
 
@@ -1055,7 +1055,7 @@ function gridPath(from, to) {
   return path;
 }
 
-// Ty drives home on Fridays, now and then on a Tuesday: Friday shows the drive,
+// The driver drives home on Fridays, now and then on a Tuesday: Friday shows the drive,
 // Tuesday shows it on a tap, other days don't show it.
 const HOME_DAYS = { fri: "show", tue: "ask" };
 let homeAsked = false;
@@ -1445,7 +1445,7 @@ function setupViewer() {
 
 // Google Maps links for the whole day, stops in driving order, starting from
 // wherever the phone is. Google keeps the first 9 stops plus the last and quietly
-// skips the rest (seen on Ty's phone and on a computer). Ty wants 10 at most
+// skips the rest (seen on the driver's phone and on a computer). the driver wants 10 at most
 // counting his location, so 9 stops a link; longer days split into even parts.
 const MAPS_MAX_STOPS = 9;
 let dayRun = [];       // { name, town, at } per stop, filled by stopsLine as the day's towns are drawn
@@ -1511,8 +1511,8 @@ function stopsLine(label, stores, town) {
   // with a known street address, Google goes straight to that store
   const where = (s) => {
     const spot = storeSpots[`${town.id}|${s.name}`];
-    // Ty looked this one up by hand: go to his pin, since the address may not resolve
-    if (spot?.how === "pin from Ty") return `${spot.lat},${spot.lon}`;
+    // The driver looked this one up by hand: go to his pin, since the address may not resolve
+    if (spot?.how === "pinned by hand") return `${spot.lat},${spot.lon}`;
     const a = spot?.addr;
     const name = s.name.replace(/\s*\(.*\)|\s*#\d+/g, "");
     if (a && /^\d/.test(a)) return a.includes(",") ? `${name}, ${a}` : `${name}, ${a}, ${town.name}, ${town.state || "ND"}`;
@@ -1609,7 +1609,7 @@ function renderFreshness() {
 }
 
 // ---------- backup ----------
-// Everything Ty sets up on the phone, in one file he can keep and restore.
+// Everything the driver sets up on the phone, in one file he can keep and restore.
 const BACKUP_KEYS = ["edits", "once", "sheets", "myRoutes", "built-legs", "route", "home", "roadlog", "useLoc", "times", "runs", "wxrec"];
 
 function setupBackup() {
@@ -1694,7 +1694,7 @@ function renderFactsTab() {
   renderWxRecords();
 }
 // ---------- weather records ----------
-// For every day Ty ran a route, the actual weather along it (Open-Meteo's free
+// For every day the driver ran a route, the actual weather along it (Open-Meteo's free
 // history: what happened, not what was forecast), during driving hours 5 AM-9 PM.
 // "wxrec": { "2026-12-10|2221": { final, at, v: { heat: [93, "Harvey"], ... } } }
 // Recent days are looked up again until the history settles (about a week),

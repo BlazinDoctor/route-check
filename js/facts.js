@@ -1,11 +1,11 @@
-// Fun facts: rankings and records worked out from the routes, roads and Ty's logs.
+// Fun facts: rankings and records worked out from the routes, roads and the driver's logs.
 // Everything here is read-only; app.js passes in what it knows.
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const DAY_NAMES = { mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri", sat: "Sat", sun: "Sun" };
 const WORK_DAYS = ["mon", "tue", "thu", "fri"];
 
-// Ty's district and the one east of it (Grand Forks, Fargo, western Minnesota).
+// The driver's district and the one east of it (Grand Forks, Fargo, western Minnesota).
 // SD is a third district with no routes here yet.
 export const DISTRICT = {
   williston: "mine", minot: "mine", "devils-lake": "mine", jamestown: "mine", bismarck: "mine", dickinson: "mine",
@@ -76,7 +76,7 @@ export function renderFacts(el, ctx) {
     <p class="quiet">Most stops${withStores < routes.length ? ` (only the ${withStores} routes with store lists so far)` : ""}</p>
     <ol class="facts-list">${topBy("stops").map((x) => dayLine(x, x.stops, "stop")).join("") || "<li class=quiet>No store lists yet.</li>"}</ol></section>`);
 
-  // 4. totals: everything vs Ty's own district
+  // 4. totals: everything vs the driver's own district
   const tally = (pick) => {
     let visits = 0; const unique = new Set(), townSet = new Set(); let n = 0;
     for (const r of routes.filter(pick)) {
