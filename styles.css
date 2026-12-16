@@ -154,6 +154,7 @@ textarea {
 .run-btns { display: flex; gap: .5rem; margin-top: .5rem; }
 .run-btns .btn { flex: 1; min-height: 3.2rem; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; text-decoration: none; }
 .run-btns .run-go { flex: 2; font-size: 1.2rem; font-weight: 700; }
+.run-btns a.run-go { background: #2f7350; border-color: var(--good); color: #fff; }
 .btn.small.day-maps { display: inline-block; text-decoration: none; white-space: normal; }
 .sheet-note .btn.small { display: inline-block; margin: .2rem 0 .2rem .4rem; text-decoration: none; }
 .day-note { font-size: .92rem; margin-top: .3rem; }
