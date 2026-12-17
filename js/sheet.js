@@ -12,6 +12,8 @@
 //   - a day name on its own line ("Monday", "## Tue", "**Thursday 12/10**") starts that day
 //   - "Town - Store" lines (any dash or colon, any spacing) add the store to that day,
 //     towns kept in the order they first appear
+//   - the same without dashes, when the app knows the town and the store:
+//     "Mayville DG 17660: back door after 6" (anything after the store is its note)
 //   - a link becomes that day's map link
 //   - any other line is a note for that day (or for the whole sheet before the first day)
 // Lines before the first day that look like "Town - Store" are kept as a store list.
@@ -84,8 +86,99 @@ function editDistance(a, b, max) {
   return prev[b.length];
 }
 
+// ---------- known stores ----------
+// Lets a line be written without dashes: "Mayville DG 17660: back door" is a known
+// town, a known store, its number, and the rest is a note. Also ties what was
+// typed to the store the app already has a pin for.
+
+const SHORT = { dg: "dollargeneral", fd: "familydollar", ck: "circlek", cw: "cashwise", saint: "st" };
+
+// Words with their place in the text: "Miller's" -> "millers", "DG" -> "dollargeneral"
+function words(text) {
+  return [...text.matchAll(/[\p{L}\p{N}'’.&]+/gu)]
+    .map((m) => { const w = m[0].toLowerCase().replace(/['’.&]/g, ""); return { w: SHORT[w] || w, end: m.index + m[0].length }; })
+    .filter((x) => x.w);
+}
+const squash = (text) => words(text).map((x) => x.w).join("");
+const digits = (s) => s.replace(/\D/g, "");
+// too common to tell two stores apart, but still part of an address
+const PLAIN = new Set(["ave", "st", "rd", "dr", "blvd", "pl", "n", "s", "e", "w", "nw", "ne", "sw", "se"]);
+
+// `stores`: { "mayville|Dollar General": { addr } }. `mine`: the keys already on this
+// route, used to choose between, say, the two Walmarts in Grand Forks.
+export function makeStoreFinder(stores = {}, mine = new Set()) {
+  const inTown = {}, brands = new Set();
+  for (const [key, spot] of Object.entries(stores)) {
+    const [town, name] = key.split("|");
+    const base = name.replace(/\s*\(.*\)/, "");
+    const root = squash(base.replace(/\s*#?\d+$/, ""));
+    const where = `${/\((.*)\)/.exec(name)?.[1] || ""} ${(spot?.addr || "").split(",")[0]}`;
+    (inTown[town] ||= []).push({ key, name, full: squash(name), base: squash(base), root, size: words(base).length, where: words(where).map((x) => x.w) });
+    brands.add(root);
+  }
+
+  // how much was typed as the name; whatever is left over is the note
+  const cut = (text, ws, used, known, choices = []) => {
+    if (/^\d{4,5}$/.test(ws[used]?.w || "") && /^[\s#]*$/.test(text.slice(ws[used - 1].end, ws[used].end - ws[used].w.length))) used++;
+    let end = ws[used - 1].end;
+    if (text[end] === ")") end++;
+    const note = text.slice(end).replace(/^[\s:;,\-–—]+/, "").replace(/^\(([^()]*)\)$/, "$1").trim();
+    return { name: text.slice(0, end).trim(), known, note, choices };
+  };
+
+  const inThisTown = (town, text) => {
+    const list = inTown[town] || [], ws = words(text);
+    let hits = [], n = Math.min(8, ws.length);
+    for (; n > 0; n--) {
+      const typed = ws.slice(0, n).map((x) => x.w).join("");
+      hits = list.filter((s) => s.full === typed || s.base === typed);
+      if (!hits.length) hits = list.filter((s) => s.root === typed);
+      if (hits.length) break;
+    }
+    if (!hits.length) {           // one letter off: "St. Alexis"
+      for (const s of list) {
+        const typed = ws.slice(0, s.size).map((x) => x.w).join("");
+        if (typed.length >= 6 && digits(typed) === digits(s.base) && editDistance(typed, s.base, 1) === 1) { hits = [s]; n = s.size; break; }
+      }
+    }
+    if (!hits.length) {           // the start of a longer name: "Missouri Slope" (Washington or Hillview)
+      const part = words(text.split(/[:;,(]|\s[-–—]\s/)[0]), typed = part.map((x) => x.w).join("");
+      if (part.length >= 2) { hits = list.filter((s) => s.base.startsWith(typed)); n = part.length; }
+    }
+    if (!hits.length) return null;
+    // "Circle K 4005 S Wash": the next few words may say which one, by street or side of town
+    const stop = /[:;,(]|\s[-–—]\s/.exec(text.slice(ws[n - 1].end));
+    const limit = stop ? ws[n - 1].end + stop.index : text.length;
+    const next = ws.slice(n, n + 4).filter((x) => x.end <= limit);
+    const scored = hits.map((s) => {
+      let score = 0, used = 0;
+      next.forEach((x, i) => {
+        if (!s.where.some((q) => q === x.w || (x.w.length >= 3 && q.startsWith(x.w)))) return;
+        if (!PLAIN.has(x.w)) score++;
+        if (score) used = i + 1;
+      });
+      return { s, score, used };
+    }).sort((a, b) => b.score - a.score);
+    const top = scored[0];
+    if (top.score && top.score > (scored[1]?.score || 0)) return cut(text, ws, n + top.used, top.s.name);
+    if (hits.length === 1) return cut(text, ws, n, hits[0].name);
+    const own = hits.filter((s) => mine.has(s.key));
+    return own.length === 1 ? cut(text, ws, n, own[0].name) : cut(text, ws, n, null, hits.map((s) => s.name));
+  };
+
+  // a chain the app knows from some other town: "Rolette DG 12345"
+  const anywhere = (text) => {
+    const ws = words(text);
+    for (let n = Math.min(6, ws.length); n > 0; n--) {
+      if (brands.has(ws.slice(0, n).map((x) => x.w).join(""))) return cut(text, ws, n, null);
+    }
+    return null;
+  };
+  return { inThisTown, anywhere };
+}
+
 // Words a note tends to start with: "Minot - be there by 5" is a note, not a store.
-const NOTE_START = /^(be|take|if|call|ask|don'?t|do|no|not|only|use|go|park|leave|drop|pick|check|need|needs|must|watch|avoid|closed|open|ring|knock|text|skip|push|get|bring|try|make|before|after|by|until|around|every|note|fyi|heads|pull|merch|stock|rotate|build|fill|reset|count|order|clean|face)\b/i;
+const NOTE_START = /^(be|take|if|call|ask|don'?t|do|no|not|only|use|go|park|leave|drop|pick|check|need|needs|must|watch|avoid|closed|open|ring|knock|text|skip|push|get|bring|try|make|before|after|by|until|around|every|note|fyi|heads|pull|merch|stock|rotate|build|fill|reset|count|order|clean|face|gate|gates|door|doors|dock|lock|locked|deliver|delivery|deliveries|they|there|this|you|your|please|remember|also|when)\b/i;
 const looksLikeNote = (t) => /^[a-z]/.test(t) || NOTE_START.test(t);
 
 // "Route 3168", "#3168", "3168", "Route 3168 - Bismarck", "3168 Bismarck"
@@ -93,29 +186,46 @@ const ROUTE_LINE = /^(?:route\s*)?#?\s*(\d{3,6})\b\s*[-–—:]?\s*(.*)$/i;
 
 // `hubId`: the route's home town, where store-only lines go when no town has
 // been named yet that day (in-town routes list just stores).
-export function parseSheet(text, towns, prefer = [], hubId = null) {
+export function parseSheet(text, towns, prefer = [], hubId = null, { stores, mine } = {}) {
   const findTown = makeTownFinder(towns, prefer);
-  const out = { days: {}, notes: [], map: null, storeList: [], unknown: [], guessed: [], routeId: null, hub: null };
+  const finder = makeStoreFinder(stores, mine);
+  const out = { days: {}, notes: [], map: null, storeList: [], unknown: [], guessed: [], unsure: [], routeId: null, hub: null };
   let day = null;
 
   const dayData = (d) => (out.days[d] ||= { towns: [], map: null, maps: [], notes: [], current: null, loose: [] });
-  const addStop = (d, town, store, note) => {
+  const addStop = (d, town, store, note, known = null) => {
     const dd = dayData(d);
     dd.current = town;
     let t = dd.towns.find((x) => x.id === town.id);
     if (!t) { t = { id: town.id, name: town.name, stores: [] }; dd.towns.push(t); }
     if (!store) return;
-    const same = t.stores.find((s) => norm(s.name) === norm(store));
-    if (!same) t.stores.push({ name: store, note: note || "" });
+    const same = t.stores.find((s) => norm(s.name) === norm(store) || (known && s.known === known));
+    if (!same) t.stores.push({ name: store, note: note || "", known });
     else if (note && !same.note.includes(note)) same.note = same.note ? `${same.note}; ${note}` : note;   // listed twice: keep both notes
   };
   const noteGuess = (town) => {
     if (town?.guessedFrom && !out.guessed.some((g) => g.from === town.guessedFrom)) out.guessed.push({ from: town.guessedFrom, to: town.name });
   };
+  // adds a store the app recognized; `hit` comes from the store finder
+  const addHit = (d, town, hit) => {
+    addStop(d, town, hit.name, hit.note, hit.known);
+    if (hit.choices.length && !out.unsure.some((u) => u.town === town.name && u.store === hit.name)) {
+      out.unsure.push({ town: town.name, store: hit.name, choices: hit.choices });
+    }
+  };
+  // the town a line starts with, written out in full: "East Grand Forks DG 12345"
+  const townAtStart = (line) => {
+    const w = line.split(" ");
+    for (let n = Math.min(5, w.length - 1); n > 0; n--) {
+      const t = findTown(w.slice(0, n).join(" "));
+      if (t && !t.guessedFrom && norm(t.name) === norm(w.slice(0, n).join(" "))) return { town: t, rest: w.slice(n).join(" ") };
+    }
+    return null;
+  };
   const setHub = (town) => { if (town && !out.hub) { out.hub = { id: town.id, name: town.name }; noteGuess(town); } };
 
   for (const raw of text.split(/\r?\n/)) {
-    const line = clean(raw);
+    let line = clean(raw);
     if (!line) continue;
 
     const d = dayOf(line);
@@ -147,6 +257,31 @@ export function parseSheet(text, towns, prefer = [], hubId = null) {
       if (m && findTown(m[1]) && !findTown(m[1]).guessedFrom) parts = [m[1], m[2]];
     }
     let town = findTown(parts.length >= 2 ? parts[0] : line);
+
+    // known stores first, with or without dashes
+    if (day && !(town && parts.length < 2 && !town.guessedFrom)) {
+      if (town && parts.length >= 2) {
+        const hit = finder.inThisTown(town.id, parts.slice(1).join(" - ")) || finder.anywhere(parts.slice(1).join(" - "));
+        if (hit) { noteGuess(town); addHit(day, town, hit); continue; }
+      } else {
+        const at = townAtStart(line);
+        const hit = at && (finder.inThisTown(at.town.id, at.rest) || finder.inThisTown(at.town.id, line) || finder.anywhere(at.rest));
+        if (hit) { addHit(day, at.town, hit); continue; }
+        // a new store in a known town, with a note after a colon: "Hatton Corner Mart: ring the bell"
+        if (at && parts.length >= 2) { addStop(day, at.town, parts[0], parts.slice(1).join(" - ")); continue; }
+        // no town on the line: the town named last, else the home town
+        const dd = dayData(day), home = out.hub ? towns[out.hub.id] : towns[hubId];
+        for (const t of at ? [] : [dd.current, home]) {
+          const found = t && finder.inThisTown(t.id, line);
+          if (!found) continue;
+          if (dd.current) addHit(day, t, found); else dd.loose.push(line);
+          line = ""; break;
+        }
+        if (!line) continue;
+        const chain = !at && finder.anywhere(line);
+        if (chain) { if (dd.current) addHit(day, dd.current, chain); else dd.loose.push(line); continue; }
+      }
+    }
 
     // No dash, but the line starts with a town: "Minot High School", "Stanley Hy-Vee".
     // The stop is in that town and keeps the whole line as its name.
@@ -201,7 +336,10 @@ export function parseSheet(text, towns, prefer = [], hubId = null) {
     if (dd.loose.length && home) {
       const before = dd.towns;
       dd.towns = [];
-      for (const st of dd.loose) addStop(d, home, st, "");
+      for (const st of dd.loose) {
+        const hit = finder.inThisTown(home.id, st) || finder.anywhere(st);
+        if (hit) addHit(d, home, hit); else addStop(d, home, st, "");
+      }
       for (const t of before) {               // the towns named later keep their order after these
         const have = dd.towns.find((x) => x.id === t.id);
         if (have) { for (const st of t.stores) if (!have.stores.some((x) => norm(x.name) === norm(st.name))) have.stores.push(st); }

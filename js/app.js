@@ -281,6 +281,10 @@ function weekKey(date) {
 }
 
 const parsedSheets = new Map();
+// What the sheet reader can recognize: every store with a pin, and which ones this route already goes to.
+function knownStores(route) {
+  return { stores: storeSpots, mine: new Set(Object.values(route?.stores || {}).flat().map(([t, name]) => `${t}|${name}`)) };
+}
 function routeTownIds(route) { return [...new Set(Object.values(route.trips).flat())]; }
 
 // The sheet that applies to this route on this day, parsed, or null.
@@ -288,8 +292,8 @@ function sheetFor(route, d) {
   const sh = loadObj("sheets")[route.id];
   if (!sh || !sh.text) return null;
   if (!sh.keep && sh.week !== weekKey(nextDate(d))) return null;
-  const key = `${route.id}|${sh.text.length}|${sh.text.slice(0, 40)}`;
-  if (!parsedSheets.has(key)) parsedSheets.set(key, parseSheet(sh.text, towns, routeTownIds(route), route.hub));
+  const key = `${route.id}|${sh.text}`;
+  if (!parsedSheets.has(key)) parsedSheets.set(key, parseSheet(sh.text, towns, routeTownIds(route), route.hub, knownStores(route)));
   return { ...parsedSheets.get(key), keep: sh.keep };
 }
 
@@ -586,7 +590,7 @@ function renderPage() {
     tripCold = coldest(wx);
     // cameras near the day's stores when their spots are known, else around town
     const dayStores = [...storesAt(town.id), ...storesAt(town.id, true)];
-    const spots = dayStores.map((x) => storeSpots[`${town.id}|${x.name}`]).filter(Boolean);
+    const spots = dayStores.map((x) => storeSpots[`${town.id}|${x.known || x.name}`]).filter(Boolean);
     const enough = spots.length && spots.length * 2 >= dayStores.length;   // most of the day's stores are known
     if (enough && town.depot) spots.push(town.depot);
     const cams = !roads ? [] : enough
@@ -1216,13 +1220,13 @@ function loadRoutesOnPhone() { try { return JSON.parse(store("myRoutes") || "[]"
 function sheetTarget(text, fallbackId) {
   const cur = routes.find((r) => r.id === fallbackId);
   const prefer = cur ? routeTownIds(cur) : [];
-  const first = parseSheet(text, towns, prefer, cur?.hub);
+  const first = parseSheet(text, towns, prefer, cur?.hub, knownStores(cur));
   const id = (sheetEditing.routeId || first.routeId || fallbackId || "").trim();
   const existing = routes.find((x) => x.id === id);
   const hub = existing && !existing.custom ? existing.hub
     : sheetEditing.hub || first.hub?.id || existing?.hub || guessHub(first) || cur?.hub;
   // read it again with the right home town, for lines that are just a store name
-  const r = hub === cur?.hub ? first : parseSheet(text, towns, prefer, hub);
+  const r = hub === cur?.hub ? first : parseSheet(text, towns, prefer, hub, knownStores(existing));
   return { r, id, existing, hub };
 }
 
@@ -1243,12 +1247,14 @@ function sheetPreview(text) {
   h += order.map((d) => {
     const dd = r.days[d];
     return `<div class="pv-day"><b>${DAY_NAMES[d]}</b>${dd.maps?.length > 1 ? ` <span class="quiet">· ${dd.maps.length} map links ✓</span>` : dd.map || r.map ? ' <span class="quiet">· map link ✓</span>' : ""}<br>
-      ${dd.towns.length ? dd.towns.map((t) => `${esc(t.name)}${t.stores.length ? ` <span class="quiet">(${t.stores.map((s) => esc(s.name) + (s.note ? `: ${esc(s.note)}` : "")).join(", ")})</span>` : ""}`).join(" → ") : '<span class="quiet">no stops</span>'}
+      ${dd.towns.length ? dd.towns.map((t) => `${esc(t.name)}${t.stores.length ? ` <span class="quiet">(${t.stores.map((s) => esc(s.name) + (s.known ? " 📍" : "") + (s.note ? `: ${esc(s.note)}` : "")).join(", ")})</span>` : ""}`).join(" → ") : '<span class="quiet">no stops</span>'}
       ${dd.notes.map((n) => `<div class="quiet">• ${esc(n)}</div>`).join("")}</div>`;
   }).join("");
   if (r.notes.length) h += `<div class="pv-day"><b>Notes for every day</b>${r.notes.map((n) => `<div class="quiet">• ${esc(n)}</div>`).join("")}</div>`;
   if (r.storeList.length) h += `<p class="quiet">Plus a list of ${r.storeList.length} stores at the top.</p>`;
   if (r.guessed.length) h += `<p class="warn">Read ${r.guessed.map((g) => `“${esc(g.from)}” as ${esc(g.to)}`).join(", ")}. Fix the sheet if that's wrong.</p>`;
+  if (order.some((d) => r.days[d].towns.some((t) => t.stores.some((s) => s.known)))) h += '<p class="quiet">📍 = the app has a pin for this store and will take you right to it.</p>';
+  if (r.unsure.length) h += `<p class="warn">${r.unsure.map((u) => `Not sure which “${esc(u.store)}” in ${esc(u.town)}: ${u.choices.map(esc).join(" or ")}.`).join("<br>")} Type it like one of those, or Google Maps will pick.</p>`;
   if (r.unknown.length) h += `<p class="warn">Couldn't find a town in: ${r.unknown.map((u) => `“${esc(u)}”`).join(", ")}. These were kept as notes.</p>`;
   return h;
 }
@@ -1262,15 +1268,15 @@ function renderSheetEditor() {
     <h3 class="ed-title">${isNew ? "Add a new route" : `Route sheet for ${esc(cur.id)}`}</h3>
     <ol class="quiet how">
       ${isNew ? "<li>Type the route number.</li>" : ""}
-      <li>Paste or type the list below: the day on its own line, then one “Town - Store” per line, in driving order. The grey example shows how.</li>
-      <li>To tie a note to one store, put it on the same line after a dash, colon or comma: “Hazen - DG - back door after 6”. Notes for the whole day are easier in the notes box on the Routes tab.</li>
+      <li>Paste or type the list below: the day on its own line, then one stop per line, in driving order. The town first, then the store: “Mayville DG 17660”. Stores in the home city don't need the town.</li>
+      <li>To tie a note to one store, put it after the store on the same line: “Mayville DG 17660: back door after 6”. Notes for the whole day are easier in the notes box on the Routes tab.</li>
       <li>A Google Maps link under a day becomes that day's map button.</li>
       <li>Check “What the app read”, then save it for this week or for every week.</li>
     </ol>
     <label class="field" for="sheet-route">Route number</label>
     <input id="sheet-route" type="text" inputmode="numeric" placeholder="${sheetEditing.fallback ? `${esc(sheetEditing.fallback)} (or the number on the sheet)` : "from the sheet"}" value="${esc(sheetEditing.routeId || "")}">
     <label class="field" for="sheet-text" style="margin-top:.6rem">Route sheet</label>
-    <textarea id="sheet-text" rows="12" placeholder="Route 3168&#10;Bismarck&#10;&#10;Monday&#10;https://maps.app.goo.gl/…&#10;Mandan - Walmart&#10;Hazen - DG 20606 - back door after 6&#10;Be in Beulah by 2">${esc(sheetEditing.text)}</textarea>
+    <textarea id="sheet-text" rows="12" placeholder="Route 3168&#10;Bismarck&#10;&#10;Monday&#10;https://maps.app.goo.gl/…&#10;Mandan - Walmart&#10;Hazen DG 20606: back door after 6&#10;Be in Beulah by 2">${esc(sheetEditing.text)}</textarea>
     <h4>What the app read</h4>
     <div id="sheet-preview">${sheetPreview(sheetEditing.text)}</div>
     <div class="ed-actions">
@@ -1568,7 +1574,7 @@ function wholeDayLinks(route) {
     const from = at + 1;
     at += run.length;
     const label = (parts > 1 ? `${from}–${Math.min(at, n)}` : n === 1 ? "Map the stop" : `Map all ${n} stops`) + (at > n ? " + hub" : "");
-    return `<a class="btn small day-maps" href="${mapsRun(run)}" target="_blank" rel="noopener" aria-label="Map stops ${label}">🗺 ${label} ↗</a>`;
+    return `<a class="btn small day-maps" href="${mapsRun(run)}" target="_blank" rel="noopener" aria-label="${/^Map/.test(label) ? label : `Map stops ${label}`}">🗺 ${label} ↗</a>`;
   }).join("");
 }
 
@@ -1612,7 +1618,7 @@ function stopsLine(label, stores, town) {
   // for Google Maps directions to it (Google finds "Store, Town, ND" itself)
   // with a known street address, Google goes straight to that store
   const where = (s) => {
-    const spot = storeSpots[`${town.id}|${s.name}`];
+    const spot = storeSpots[`${town.id}|${s.known || s.name}`];
     // The driver looked this one up by hand: go to his pin, since the address may not resolve
     if (spot?.how === "pinned by hand") return `${spot.lat},${spot.lon}`;
     const a = spot?.addr;
@@ -1794,7 +1800,7 @@ function showTab(name) {
 // The stores for a route's day: its route sheet if there is one, else routes.json.
 function storesForFacts(route, d) {
   const sd = sheetFor(route, d)?.days[d];
-  if (sd?.towns.length) return sd.towns.flatMap((t) => t.stores.map((x) => [t.id, x.name]));
+  if (sd?.towns.length) return sd.towns.flatMap((t) => t.stores.map((x) => [t.id, x.known || x.name]));
   return (route.stores?.[d] || []).map(([t, name]) => [t, name]);
 }
 
