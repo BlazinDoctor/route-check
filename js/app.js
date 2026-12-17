@@ -1612,6 +1612,26 @@ function renderRun(route) {
   $("run-next").onclick = () => move(i + 1);
 }
 
+// Pull date: the day before this route next comes back to the store, so what's
+// on the shelf lasts until then. Every day = that day's date; once a week =
+// the day before next week's visit. Uses each day's own store list (sheet or
+// routes.json), and skips school visits that fall in the summer break.
+function pullDate(route, town, s, date) {
+  const key = (t, x) => `${t}|${x.known || x.name}`;
+  const me = key(town.id, s);
+  const comesOn = (d, when) => {
+    const sd = sheetFor(route, d)?.days[d];
+    const list = sd?.towns.length ? sd.towns : routeStoresFor(route, d) || [];
+    return list.some((t) => openStores(t.stores, when).some((x) => key(t.id, x) === me));
+  };
+  for (let n = 1; n <= 14; n++) {
+    const next = new Date(date); next.setDate(next.getDate() + n);
+    if (comesOn(DAYS[next.getDay()], next)) { next.setDate(next.getDate() - 1); return next; }
+  }
+  return null;
+}
+const pullText = (d) => d ? `Pull ${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getDay()]} ${d.getMonth() + 1}/${d.getDate()}` : "";
+
 function stopsLine(label, stores, town) {
   if (!stores.length) return "";
   // one store per line, so a long in-town list reads at a glance; tap a store
@@ -1628,7 +1648,9 @@ function stopsLine(label, stores, town) {
   };
   dayRun.push(...stores.map((s) => ({ name: s.name, town: town.name, at: where(s) })));
   const go = (s) => `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(where(s))}`;
-  const list = `<ul class="store-list">${stores.map((s) => `<li><a class="store-go" href="${go(s)}" target="_blank" rel="noopener">${esc(s.name)} <span aria-hidden="true">↗</span></a>${s.note ? `<div class="store-note">${esc(s.note)}</div>` : ""}</li>`).join("")}</ul>`;
+  const route = routes.find((r) => r.id === $("route").value), date = pickedDate();
+  const pull = (s) => { const t = pullText(pullDate(route, town, s, date)); return t ? ` <span class="pull">${t}</span>` : ""; };
+  const list = `<ul class="store-list">${stores.map((s) => `<li><a class="store-go" href="${go(s)}" target="_blank" rel="noopener">${esc(s.name)} <span aria-hidden="true">↗</span></a>${pull(s)}${s.note ? `<div class="store-note">${esc(s.note)}</div>` : ""}</li>`).join("")}</ul>`;
   // one store: nothing to fold up
   if (stores.length === 1) return `<div class="line"><b>${esc(label)}</b>${list}</div>`;
   const key = `${$("route").value}|${day}|${label}`;
