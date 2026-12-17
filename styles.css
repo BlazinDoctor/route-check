@@ -116,7 +116,7 @@ input[type="search"] {
 .tag { color: var(--quiet); font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; margin-right: .3rem; }
 
 .dark-note {
-  margin: -.4rem 0 1rem; padding: .45rem .7rem; font-size: .88rem; color: #c9cfe0;
+  margin: 0 0 .7rem; padding: .35rem .7rem; font-size: .88rem; color: #c9cfe0;
   background: #1a1f2e; border: 1px solid #2c3550; border-radius: .5rem;
 }
 
@@ -153,13 +153,17 @@ textarea {
 .sheet-note { margin: 0 0 .6rem; padding: .55rem .7rem; border: 1px solid var(--border); border-radius: .5rem; }
 /* next-stop bar: big targets, used in the truck */
 #run:not(:empty) { padding: .8rem 0 0; }
-#day-maps:not(:empty) { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .2rem; }
+/* one row whatever the day, so switching days doesn't move what's below */
+#day-maps:not(:empty) { display: flex; gap: .5rem; margin-top: .2rem; }
+#day-maps .day-maps { flex: 1 1 auto; text-align: center; white-space: nowrap; }
+.run-name, .run-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .run-name { font-size: 1.25rem; font-weight: 700; }
+.run-name small { font-size: .9rem; font-weight: 400; color: var(--quiet); }
 .run-btns { display: flex; gap: .5rem; margin-top: .5rem; }
 .run-btns .btn { flex: 1; min-height: 3.2rem; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; text-decoration: none; }
 .run-btns .run-go { flex: 2; font-size: 1.2rem; font-weight: 700; }
 .run-btns a.run-go { background: #2f7350; border-color: var(--good); color: #fff; }
-.btn.small.day-maps { display: inline-block; text-decoration: none; white-space: normal; }
+.btn.small.day-maps { display: inline-block; text-decoration: none; }
 .sheet-note .btn.small { display: inline-block; margin: .2rem 0 .2rem .4rem; text-decoration: none; }
 .day-note { font-size: .92rem; margin-top: .3rem; }
 input[type="text"] {
@@ -249,3 +253,10 @@ table.facts tr.mid td { background: #1f2b3d; }
 .how { margin: 0 0 .9rem; padding-left: 1.2rem; }
 .how li { margin: .25rem 0; }
 .saved-msg { margin: 0 0 .8rem; padding: .55rem .8rem; border: 1px solid var(--good); border-radius: .5rem; background: #16241c; }
+/* the phone flashes the whole card blue on a tap; light up just the line instead */
+.leg-head, .leg-head * { -webkit-tap-highlight-color: transparent; }
+.leg-head summary, .badge-row { user-select: none; -webkit-user-select: none; }
+.stops-fold summary:active, .store-go:active { color: var(--accent); }
+.leg-head:active:not(:has(details:active, a:active)) .leg-text > b,
+.leg-head:active:not(:has(details:active, a:active)) .chev { color: var(--accent); }
+.leg-head:focus:not(:focus-visible), summary:focus:not(:focus-visible) { outline: none; }

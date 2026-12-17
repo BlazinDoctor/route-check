@@ -449,13 +449,13 @@ function renderDark(hub) {
   const el = $("dark");
   if (!today.light || (now >= today.light && now < today.dark)) { el.hidden = true; return; }
   const t = (ms) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-  if (now < today.light) {
-    el.textContent = `☾ Dark out in ${hub.name} until first light at ${t(today.light)} (sunrise ${t(today.rise)}).`;
-  } else {
+  let next = today;
+  if (now >= today.light) {
     const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1);
-    const tm = sunTimes(tomorrow, hub.lat, hub.lon);
-    el.textContent = `☾ Dark out in ${hub.name} since dusk at ${t(today.dark)}. First light tomorrow ${t(tm.light)} (sunrise ${t(tm.rise)}).`;
+    next = sunTimes(tomorrow, hub.lat, hub.lon);
   }
+  // one short line under the weather; the town is only named when the weather is for somewhere else
+  el.textContent = `☾ Dark${store("useLoc") === "1" ? ` in ${hub.name}` : ""} until ${t(next.light)} · sunrise ${t(next.rise)}`;
   el.hidden = false;
 }
 
@@ -1261,7 +1261,7 @@ function renderSheetEditor() {
     <ol class="quiet how">
       ${isNew ? "<li>Type the route number.</li>" : ""}
       <li>Paste or type the list below: the day on its own line, then one “Town - Store” per line, in driving order. The grey example shows how.</li>
-      <li>For a note about one store, add it after another dash: “Hazen - DG - back door after 6”. Notes for the whole day are easier in the notes box on the Routes tab.</li>
+      <li>To tie a note to one store, put it on the same line after a dash, colon or comma: “Hazen - DG - back door after 6”. Notes for the whole day are easier in the notes box on the Routes tab.</li>
       <li>A Google Maps link under a day becomes that day's map button.</li>
       <li>Check “What the app read”, then save it for this week or for every week.</li>
     </ol>
@@ -1410,7 +1410,7 @@ function renderRoutesTab(msg = "") {
 
     <section class="panel">
       <h3 class="ed-title">Notes for route ${esc(route.id)} on ${full}s</h3>
-      <p class="quiet">Anything worth remembering, like which door to use or what time they open. It shows at the top of this route every ${full}.</p>
+      <p class="quiet">Type whatever you want, however you want. It shows at the top of this route every ${full}.</p>
       <textarea id="note-text" rows="3" aria-label="Notes">${esc(editing.note)}</textarea>
       <div class="ed-actions"><button class="btn primary" id="note-save">Save note</button></div>
     </section>
@@ -1557,7 +1557,7 @@ function shopStop(route) {
 
 function wholeDayLinks(route) {
   const n = dayRun.length;
-  if (n < 2) return "";
+  if (!n) return "";
   const shop = shopStop(route), all = [...dayRun, ...shop];
   const parts = Math.ceil(all.length / MAPS_MAX_STOPS);
   let at = 0;
@@ -1565,9 +1565,9 @@ function wholeDayLinks(route) {
     const run = all.slice(at, at + Math.ceil((all.length - at) / (parts - i)));
     const from = at + 1;
     at += run.length;
-    const label = (parts > 1 ? `Map stops ${from}–${Math.min(at, n)}` : `Map all ${n} stops`) + (at > n ? " + hub" : "");
-    return `<a class="btn small day-maps" href="${mapsRun(run)}" target="_blank" rel="noopener">🗺 ${label} ↗</a>`;
-  }).join(" ");
+    const label = (parts > 1 ? `${from}–${Math.min(at, n)}` : n === 1 ? "Map the stop" : `Map all ${n} stops`) + (at > n ? " + hub" : "");
+    return `<a class="btn small day-maps" href="${mapsRun(run)}" target="_blank" rel="noopener" aria-label="Map stops ${label}">🗺 ${label} ↗</a>`;
+  }).join("");
 }
 
 // The next-stop bar: prev, GO, next, shop. GO opens the current stop and the ones
@@ -1586,8 +1586,8 @@ function renderRun(route) {
   const s = dayRun[i], then = dayRun[i + 1];
   const go = s ? mapsRun([...dayRun, ...home].slice(i, i + MAPS_MAX_STOPS)) : shop;
   box.innerHTML = `
-    <div class="run-name">${s ? esc(s.name) : "All stops done"}</div>
-    <div class="quiet">${s ? `Stop ${i + 1} of ${n} · ${esc(s.town)}${then ? ` · then ${esc(then.name)}` : " · last one"}` : shop ? "GO takes you back to the shop" : ""}</div>
+    <div class="run-name">${s ? esc(s.name).replace(/(\([^)]*\))$/, "<small>$1</small>") : "All stops done"}</div>
+    <div class="quiet run-sub">${s ? `Stop ${i + 1} of ${n} · ${esc(s.town)}${then ? ` · then ${esc(then.name)}` : " · last one"}` : shop ? "GO takes you back to the shop" : ""}</div>
     <div class="run-btns">
       <button class="btn" id="run-prev" aria-label="Previous stop" ${i === 0 ? "disabled" : ""}>‹</button>
       ${go ? `<a class="btn primary run-go" href="${go}" target="_blank" rel="noopener">GO</a>` : `<span class="run-go"></span>`}

@@ -161,7 +161,10 @@ export function parseSheet(text, towns, prefer = [], hubId = null) {
 
     if (town && parts.length >= 2 && !looksLikeNote(parts[1])) {
       noteGuess(town);
-      const store = parts[1].replace(/^\[[ xX✓✔]?\]\s*/, ""), note = parts.slice(2).join(" - ");
+      let store = parts[1].replace(/^\[[ xX✓✔]?\]\s*/, ""), note = parts.slice(2).join(" - ");
+      // "Hazen - DG, back door after 6": a note after a comma counts too
+      const c = /^([^,]+),\s*(.+)$/.exec(store);
+      if (c && looksLikeNote(c[2])) { store = c[1].trim(); note = note ? `${c[2]} - ${note}` : c[2]; }
       if (day) addStop(day, town, store, note);
       else if (!out.storeList.some((s) => s.town === town.id && norm(s.store) === norm(store))) {
         out.storeList.push({ town: town.id, townName: town.name, store, note });
