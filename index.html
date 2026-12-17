@@ -18,63 +18,46 @@
   <h1>Route Check</h1>
   <nav class="tabs" id="tabs" role="tablist">
     <button role="tab" data-tab="roads" aria-selected="true" class="on">Roads</button>
-    <button role="tab" data-tab="facts" aria-selected="false">Fun facts</button>
-    <button role="tab" data-tab="log" aria-selected="false">Road log</button>
+    <button role="tab" data-tab="routes" aria-selected="false">Routes</button>
+    <button role="tab" data-tab="facts" aria-selected="false" aria-label="Fun facts">Facts</button>
+    <button role="tab" data-tab="log" aria-selected="false" aria-label="Road log">Log</button>
+    <button role="tab" data-tab="settings" aria-selected="false">Settings</button>
   </nav>
-  <div id="now" class="now"></div>
   <div id="offline" class="offline" hidden>No signal: showing what was saved the last time this phone was online.</div>
-  <div id="fresh">Loading road reports…</div>
-  <div id="dark" class="dark-note" hidden></div>
+  <div id="now" class="now" data-tab="roads"></div>
   <div id="heads-up" hidden data-tab="roads"></div>
 
   <section class="panel" data-tab="roads">
     <label class="field" for="route">Route</label>
     <select id="route"></select>
-    <div id="days" role="group" aria-label="Day"></div>
+    <div id="days" class="days" role="group" aria-label="Day"></div>
+    <div id="run"></div>
+    <div id="day-maps"></div>
+    <a id="order-link" class="order-link" href="#" target="_blank" rel="noopener"></a>
     <div id="week-miles" class="week-miles"></div>
     <div id="local-time" class="local-time"></div>
     <div id="time-slot"></div>
-    <div class="route-links">
-      <a id="order-link" class="order-link" href="#" target="_blank" rel="noopener"></a>
-      <span>
-        <button id="sheet-btn" class="btn small">📋 Route sheet</button>
-        <button id="new-route-btn" class="btn small">＋ New route</button>
-      </span>
-    </div>
-    <div class="home-row">
-      <label for="home">🏠 Home</label>
-      <select id="home"></select>
-    </div>
   </section>
+
+  <div id="dark" class="dark-note" hidden data-tab="roads"></div>
+  <div id="fresh" data-tab="roads">Loading road reports…</div>
 
   <section class="panel" id="trip" data-tab="roads">Loading…</section>
 
   <section class="panel" id="home-drive" hidden data-tab="roads"></section>
 
-  <div id="facts" data-tab="facts" hidden></div>
+  <p class="quiet" data-tab="roads">
+    Road data is provided as-is by the North Dakota DOT, without warranty
+    or liability. Always check
+    <a href="https://travel.dot.nd.gov/">ND Roads</a> or call 511 before
+    you travel.
+  </p>
 
-  <section class="panel" data-tab="roads">
-    <h4 style="margin-top:0">About</h4>
-    <p class="quiet">
-      Tap a leg to see every road report along it. Tap Edit stops to add,
-      remove or reorder towns, for one day or every week. Changes are kept
-      on this phone. A leg gets the level of
-      its worst stretch, and the trip gets the level of its worst leg.
-      Levels come from NDDOT road reports, the National Weather Service
-      forecast and warnings along the road during your driving hours, and
-      (for today) NDDOT pavement sensors.
-    </p>
-    <p class="quiet">
-      Road data is provided as-is by the North Dakota DOT, without warranty
-      or liability. Always check
-      <a href="https://travel.dot.nd.gov/">ND Roads</a> or call 511 before
-      you travel.
-    </p>
-    <p class="quiet">Weather from the National Weather Service.</p>
-    <p class="quiet"><a href="tools/map.html">Map of saved routes</a></p>
-  </section>
+  <div id="routes-tab" data-tab="routes" class="tab-off"></div>
 
-  <section class="panel" data-tab="log" hidden>
+  <div id="facts" data-tab="facts" class="tab-off"></div>
+
+  <section class="panel tab-off" data-tab="log">
     <h4 style="margin-top:0">Road log</h4>
     <p class="quiet">How the app's rating compared with how the roads actually were, from your answers after each drive.
       “Too cautious” means it warned more than needed; “missed it” means the roads were worse than it said.</p>
@@ -83,9 +66,15 @@
     <p class="quiet" id="times-list"></p>
   </section>
 
-  <section class="panel" data-tab="roads">
-    <h4 style="margin-top:0">Backup</h4>
-    <p class="quiet">Your stop edits, added routes and route sheets are saved only in this phone's browser.
+  <section class="panel tab-off" data-tab="settings">
+    <h3 class="ed-title">🏠 Home</h3>
+    <select id="home" aria-label="Home"></select>
+    <p class="quiet">Shows the drive home from the route's hub on Fridays, and on Tuesdays if you tap for it.</p>
+  </section>
+
+  <section class="panel tab-off" data-tab="settings">
+    <h3 class="ed-title">Backup</h3>
+    <p class="quiet">Your stop edits, notes, added routes and route sheets are saved only in this phone's browser.
       Save a backup file now and then (and before switching phones); restore it to get everything back.</p>
     <div class="ed-actions">
       <button class="btn" id="backup-save">Save a backup file</button>
@@ -93,6 +82,22 @@
     </div>
     <input type="file" id="backup-file" accept=".json,application/json" hidden>
     <p class="quiet" id="backup-msg"></p>
+  </section>
+
+  <section class="panel tab-off" data-tab="settings">
+    <h3 class="ed-title">About</h3>
+    <p class="quiet">
+      Tap a leg to see every road report along it. A leg gets the level of
+      its worst stretch, and the trip gets the level of its worst leg.
+      Levels come from NDDOT road reports, the National Weather Service
+      forecast and warnings along the road during your driving hours, and
+      (for today) NDDOT pavement sensors.
+    </p>
+    <p class="quiet">
+      Road data is provided as-is by the North Dakota DOT, without warranty
+      or liability. Weather from the National Weather Service.
+    </p>
+    <p class="quiet"><a href="tools/map.html">Map of saved routes</a></p>
   </section>
 </main>
 

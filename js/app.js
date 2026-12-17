@@ -13,6 +13,7 @@ const LEVEL = {
   bad:     { label: "Bad",      sym: "✕" },
   dontgo:  { label: "Don't go", sym: "⛔" },
   none:    { label: "No report", sym: "–" },
+  wait:    { label: "Checking", sym: "…" },   // only on screen while the forecast loads
   // good, but the road reports behind it are old (not checked recently)
   goodold: { label: "Good", sym: "✓", sr: "Good, but not checked recently" },
 };
@@ -95,17 +96,26 @@ function renderPickers() {
   const saved = store("route");
   sel.value = routes.some((r) => r.id === saved) ? saved : routes[0].id;
   sel.onchange = () => { editing = null; sheetEditing = null; store("route", sel.value); renderDays(); render(); };
-  $("sheet-btn").onclick = () => openSheet(false);
-  $("new-route-btn").onclick = () => openSheet(true);
   renderDays();
+}
+
+// The driver's work days always show; any other day (e.g. a Saturday) only if a route has a trip saved for it
+function daysOf(route) {
+  const sheetDays = Object.keys(sheetFor(route, "mon")?.days || {});
+  return ["mon", "tue", "wed", "thu", "fri", "sat", "sun"].filter((d) => WORK_DAYS.includes(d) || route.trips[d] || sheetDays.includes(d));
+}
+
+// "today", "tomorrow", "in 6 days"
+function daysAway(date) {
+  const noon = (d) => new Date(`${dateKey(d)}T12:00:00`);
+  const n = Math.round((noon(date) - noon(new Date())) / 86400000);
+  return n === 0 ? "today" : n === 1 ? "tomorrow" : `in ${n} days`;
 }
 
 let day = null;
 function renderDays() {
   const route = routes.find((r) => r.id === $("route").value);
-  // The driver's work days always show; any other day (e.g. a Saturday) only if a route has a trip saved for it
-  const sheetDays = Object.keys(sheetFor(route, "mon")?.days || {});
-  const days = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"].filter((d) => WORK_DAYS.includes(d) || route.trips[d] || sheetDays.includes(d));
+  const days = daysOf(route);
   const today = DAYS[new Date().getDay()];
   if (!days.includes(day)) {
     // today if it's a work day, otherwise the next one (Sunday -> Monday, Wednesday -> Thursday)
@@ -118,13 +128,16 @@ function renderDays() {
   link.textContent = `Open ordering for route ${route.id} ↗`;
   const extra = offDayRuns(route.id);
   if (offDate && !extra.some((r) => r.date === offDate)) offDate = null;
-  $("days").innerHTML = days.map((d) =>
-    `<button class="chip${d === day && !offDate ? " on" : ""}" data-day="${d}" aria-pressed="${d === day && !offDate}">` +
-    `${DAY_NAMES[d]}${d === today ? " ·today" : ""}</button>`).join("") +
+  // each day shows the date it's for, so next Tuesday isn't taken for yesterday's
+  $("days").innerHTML = days.map((d) => {
+    const dt = nextDate(d);
+    return `<button class="chip${d === day && !offDate ? " on" : ""}" data-day="${d}" aria-pressed="${d === day && !offDate}">` +
+      `${DAY_NAMES[d]}<small>${d === today ? "today" : `${dt.getMonth() + 1}/${dt.getDate()}`}</small></button>`;
+  }).join("") +
     extra.map((r) => {
       const on = r.date === offDate, dt = new Date(`${r.date}T12:00:00`);
       return `<button class="chip off${on ? " on" : ""}" data-day="${r.as}" data-date="${r.date}" aria-pressed="${on}">` +
-        `${DAY_NAMES[DAYS[dt.getDay()]]} ${dt.getMonth() + 1}/${dt.getDate()}${r.date === dateKey(new Date()) ? " ·today" : ""} <span class="quiet">as ${DAY_NAMES[r.as]}</span></button>`;
+        `${DAY_NAMES[DAYS[dt.getDay()]]} ${dt.getMonth() + 1}/${dt.getDate()}<small>${r.date === dateKey(new Date()) ? "today, " : ""}as ${DAY_NAMES[r.as]}</small></button>`;
     }).join("");
   for (const b of $("days").querySelectorAll("button")) b.onclick = () => {
     editing = null; homeAsked = false; timeOpen = false; day = b.dataset.day; offDate = b.dataset.date || null; renderDays(); render();
@@ -345,12 +358,12 @@ function ensureLeg(a, b) {
   buildLeg(at(towns[a]), at(towns[b]))
     .then((leg) => { legs.set(leg.id, leg); building.delete(k); })
     .catch((e) => building.set(k, `Couldn't find the road (${e.message}). Check your connection and tap Retry.`))
-    .finally(() => { if (!editing) render(); });
+    .finally(render);
 }
 
 // ---------- the trip screen ----------
 
-let editing = null;   // { stops: [...] } while the edit screen is open
+let editing = null;   // { key, stops: [...], note } for the route and day open on the Routes tab
 
 // ---------- weather right now (top of the page) ----------
 // At the phone's location if the driver turned that on (remembered), otherwise at the
@@ -449,8 +462,7 @@ function renderDark(hub) {
 // Miles for each day of the route and the week's total, under the day buttons.
 // A day with a road the phone hasn't worked out yet shows "?".
 function renderWeekMiles(route) {
-  const sheetDays = Object.keys(sheetFor(route, "mon")?.days || {});
-  const days = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"].filter((d) => WORK_DAYS.includes(d) || route.trips[d] || sheetDays.includes(d));
+  const days = daysOf(route);
   let total = 0, unknown = false;
   const parts = days.map((d) => {
     const stops = currentStops(route, d).stops;
@@ -498,7 +510,7 @@ function renderLocalTime(route, trip) {
   const open = $("time-log");
   if (open) open.onclick = () => { timeOpen = true; render(); };
 }
-setInterval(() => { if (localTimeArgs && !document.hidden && !editing && !sheetEditing) renderLocalTime(...localTimeArgs); }, 30000);
+setInterval(() => { if (localTimeArgs && !document.hidden) renderLocalTime(...localTimeArgs); }, 30000);
 
 // Every redraw keeps the page where it was scrolled, so updates arriving in the
 // background never jump the screen.
@@ -511,9 +523,6 @@ function render() {
 function renderPage() {
   const routeNow = routes.find((r) => r.id === $("route").value);
   if (routeNow) renderWeekMiles(routeNow);
-  if (sheetEditing || editing) { $("home-drive").hidden = true; $("time-slot").innerHTML = ""; }
-  if (sheetEditing) return renderSheetEditor();
-  if (editing) return renderEditor();
   camList = [];
   const route = routes.find((r) => r.id === $("route").value);
   renderDark(towns[route.hub]);
@@ -531,7 +540,8 @@ function renderPage() {
   const sheet = sheetFor(route, day);
   const sd = sheet?.days[day];
   const summer = inSummer(pickedDate());
-  const dayTowns = sd ? sd.towns : routeStoresFor(route, day) || [];
+  // a sheet that only has notes for the day leaves the day's own stores alone
+  const dayTowns = sd?.towns.length ? sd.towns : routeStoresFor(route, day) || [];
   // visit: which time through the town this is; the last time also gets anything left over
   const storesAt = (id, end = false, visit = 1, last = true) => openStores(
     dayTowns.filter((t) => (end ? t.key === "end" : t.id === id && t.key !== "end" &&
@@ -546,6 +556,8 @@ function renderPage() {
       ${[...sheet.notes, ...sd.notes].map((n) => `<div class="day-note">• ${linkify(n)}</div>`).join("")}
     </div>`);
   }
+  const myNote = loadObj("notes")[`${route.id}|${day}`];
+  if (myNote) out.push(`<div class="sheet-note">${myNote.split("\n").filter((n) => n.trim()).map((n) => `<div class="day-note">📝 ${linkify(n)}</div>`).join("")}</div>`);
   let tripLevel = null, totalMi = 0, unverified = false, tripCold = null;
   const tripHazards = new Set();
   const date = pickedDate();
@@ -596,23 +608,23 @@ function renderPage() {
     }
   }
 
-  const winText = isToday
-    ? `today until ${clock(win.to)}`
-    : `${DAY_NAMES[DAYS[date.getDay()]]} ${date.getMonth() + 1}/${date.getDate()}, ${clock(win.from)}–${clock(win.to)}`;
+  const winText = isToday ? `now until ${clock(win.to)}` : `${clock(win.from)}–${clock(win.to)}`;
+  const wd = DAYS[date.getDay()], foldable = out.some((h) => h.includes("stops-fold"));
   $("trip").innerHTML = `
     <div class="trip-head">
-      <div class="badge-col">${badge(tripLevel === "good" && unverified ? "goodold" : tripLevel)}${hazardLine(tripHazards)}</div>
+      <div class="trip-date">${FULL_DAY[wd]}, ${date.toLocaleDateString([], { month: "short", day: "numeric" })} <span class="quiet">· ${daysAway(date)}</span></div>
+      <div class="badge-row">${badge(tripLevel === "good" && unverified ? "goodold" : tripLevel || (wxState.pending.size ? "wait" : null))}${hazardLine(tripHazards)}</div>
+      ${roadCounts ? "" : `<p class="quiet far">This is the weather forecast for ${DAY_NAMES[wd]} ${date.getMonth() + 1}/${date.getDate()}. Road reports are about today's roads, so they aren't counted yet.</p>`}
       <div><b>${trip.length > 1 ? trip.map((t) => esc(towns[t].name)).join(" → ") : `In town: ${esc(towns[trip[0]].name)}`}</b><br>
-      <span class="quiet">${trip.length > 1 ? `${Math.round(totalMi)} mi of driving · about ${driveTime(totalMi)}` : "No highway legs today"}</span><br>
+      <span class="quiet">${trip.length > 1 ? `${Math.round(totalMi)} mi of driving · about ${driveTime(totalMi)}` : "No highway driving"}</span><br>
       ${towns[route.hub].depot ? `<span class="quiet">Depot: <a href="https://www.google.com/maps/search/?api=1&query=${towns[route.hub].depot.lat},${towns[route.hub].depot.lon}" target="_blank" rel="noopener">${esc(towns[route.hub].depot.address.replace(/,\s*[A-Z]{2}$/, ""))} ↗</a></span><br>` : ""}
       ${route.warn ? `<span class="warn">⚠️ ${esc(route.warn)}</span><br>` : ""}
-      <span class="quiet">Weather checked for ${winText}</span><br>
-      ${roadCounts ? "" : `<span class="quiet">Road reports show today’s roads, so they aren’t counted for this day.</span><br>`}
-      <button class="btn small" id="edit">✎ Edit stops</button>
-      ${wholeDayLinks(route)}
+      <span class="quiet">Weather checked: ${winText}</span><br>
+      <button class="btn small" id="edit">✎ Edit towns or notes</button>
+      ${foldable ? `<button class="btn small" id="fold-all">${showAllStops() ? "Fold up the stores" : "Show every store"}</button>` : ""}
       ${recordBadge(route, tripLevel)}</div>
-    </div>
-    <div id="run"></div>` + out.join("");
+    </div>` + out.join("");
+  $("day-maps").innerHTML = wholeDayLinks(route);
   renderRun(route);
   renderLocalTime(route, trip);
   $("time-slot").innerHTML = timeOpen ? timeForm(route) : "";
@@ -621,16 +633,18 @@ function renderPage() {
   renderHomeDrive(route, ctx);
   renderHeadsUp(route, tripCold);
   logSnapshot(route, tripLevel === "good" && unverified ? "goodold" : tripLevel, isToday);
+  hookFolds();
   for (const head of $("trip").querySelectorAll(".leg-head[data-open]")) {
-    head.onclick = (e) => { if (e && e.target.closest && e.target.closest("a")) return; head.parentElement.classList.toggle("open"); openLegs[head.dataset.key] = head.parentElement.classList.contains("open"); };
-    head.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); head.click(); } };
+    head.onclick = (e) => { if (e && e.target.closest && e.target.closest("a, details")) return; head.parentElement.classList.toggle("open"); openLegs[head.dataset.key] = head.parentElement.classList.contains("open"); };
+    head.onkeydown = (e) => { if (e.target === head && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); head.click(); } };
   }
-  $("edit").onclick = () => { editing = { stops: [...cur.stops] }; render(); window.scrollTo(0, $("trip").offsetTop - 10); };
+  $("edit").onclick = () => { editing = null; sheetEditing = null; showTab("routes"); };
   const undo = $("undo");
   if (undo) undo.onclick = () => {
     const k = `${route.id}|${day}`;
     const key = cur.from === "once" ? "once" : "edits";
     const obj = loadObj(key); delete obj[k]; saveObj(key, obj);
+    editing = null;
     render();
   };
   for (const b of $("trip").querySelectorAll("[data-retry]")) {
@@ -678,8 +692,8 @@ function legBlock(a, b, i, ctx, extra = "") {
     const msg = state === "working" || !state
       ? "Finding the road between these towns… (one time only)"
       : `${esc(state)} <button class="linkish" data-retry="${a}|${b}">Retry</button>`;
-    return { html: `<div class="leg"><div class="leg-head">${badge(null)}<div><b>${title}</b><br>
-      <span class="quiet">${msg}</span></div></div></div>`, level: null, miles: 0, unverified: false, missing: true };
+    return { html: `<div class="leg"><div class="leg-head"><div class="badge-row">${badge(null)}</div><div><b>${title}</b><br>
+      <span class="quiet">${msg}</span>${extra}</div></div></div>`, level: null, miles: 0, unverified: false, missing: true };
   }
   const { leg, reverse } = found;
   // the leg's check points in the order they're driven
@@ -1086,7 +1100,7 @@ function renderHomeDrive(route, ctx) {
   }
   box.innerHTML = `
     <div class="trip-head">
-      <div class="badge-col">${badge(level === "good" && unverified ? "goodold" : level)}${hazardLine(homeHazards)}</div>
+      <div class="badge-row">${badge(level === "good" && unverified ? "goodold" : level)}${hazardLine(homeHazards)}</div>
       <div><b>🏠 Drive home: ${path.map((t) => esc(towns[t].name)).join(" → ")}</b><br>
       <span class="quiet">${missing ? "at least " : ""}${Math.round(total)} mi · about ${driveTime(total)} · main highways only</span><br>
       <span class="quiet">Same weather window as the trip above. Rated on its own; it doesn't change the trip's level.</span></div>
@@ -1128,7 +1142,7 @@ const openLegs = {};   // which legs are expanded, kept across re-renders
 
 const wxState = { grids: new Map(), pending: new Set(), failed: new Set(), alerts: null, alertsPending: false, alertsFailed: false, townPts: {} };
 let wxRenderTimer = null;
-function wxRerender() { clearTimeout(wxRenderTimer); wxRenderTimer = setTimeout(() => { if (!editing) render(); }, 150); }
+function wxRerender() { clearTimeout(wxRenderTimer); wxRenderTimer = setTimeout(render, 150); }
 
 function wxAlerts() {
   if (wxState.alerts || wxState.alertsPending || wxState.alertsFailed) return wxState.alerts;
@@ -1241,9 +1255,16 @@ function renderSheetEditor() {
   const cur = routes.find((r) => r.id === $("route").value);
   const saved = cur && loadObj("sheets")[cur.id];
   const valid = !sheetEditing.isNew && saved && (saved.keep || saved.week === weekKey(new Date()));
-  $("trip").innerHTML = `
-    <h3 class="ed-title">${sheetEditing.isNew ? "New route" : `Route sheet for ${esc(cur.id)}`}</h3>
-    <p class="quiet">Paste the driver's list, as text or from a scanned sheet. Optional first lines: the route number and the home city. Then each day's name on its own line, and one “Town - Store” per line. Links become that day's map; other lines become notes.</p>
+  const isNew = sheetEditing.isNew;
+  $("routes-tab").innerHTML = `<section class="panel">
+    <h3 class="ed-title">${isNew ? "Add a new route" : `Route sheet for ${esc(cur.id)}`}</h3>
+    <ol class="quiet how">
+      ${isNew ? "<li>Type the route number.</li>" : ""}
+      <li>Paste or type the list below: the day on its own line, then one “Town - Store” per line, in driving order. The grey example shows how.</li>
+      <li>For a note about one store, add it after another dash: “Hazen - DG - back door after 6”. Notes for the whole day are easier in the notes box on the Routes tab.</li>
+      <li>A Google Maps link under a day becomes that day's map button.</li>
+      <li>Check “What the app read”, then save it for this week or for every week.</li>
+    </ol>
     <label class="field" for="sheet-route">Route number</label>
     <input id="sheet-route" type="text" inputmode="numeric" placeholder="${sheetEditing.fallback ? `${esc(sheetEditing.fallback)} (or the number on the sheet)` : "from the sheet"}" value="${esc(sheetEditing.routeId || "")}">
     <label class="field" for="sheet-text" style="margin-top:.6rem">Route sheet</label>
@@ -1256,7 +1277,7 @@ function renderSheetEditor() {
       <button class="btn" id="sheet-cancel">Cancel</button>
     </div>
     ${valid ? '<button class="linkish" id="sheet-remove">Remove the route sheet</button><br>' : ""}
-    ${!sheetEditing.isNew && cur.custom ? `<button class="linkish danger" id="route-delete">Delete route ${esc(cur.id)} from this phone</button>` : ""}`;
+    ${!sheetEditing.isNew && cur.custom ? `<button class="linkish danger" id="route-delete">Delete route ${esc(cur.id)} from this phone</button>` : ""}</section>`;
 
   const refresh = () => {
     $("sheet-preview").innerHTML = sheetPreview(sheetEditing.text);
@@ -1269,7 +1290,7 @@ function renderSheetEditor() {
   $("sheet-route").oninput = (e) => { sheetEditing.routeId = e.target.value.replace(/\D/g, ""); clearTimeout(t); t = setTimeout(refresh, 250); };
 
   const save = (keep) => {
-    if (!sheetEditing.text.trim()) { sheetEditing = null; return render(); }
+    if (!sheetEditing.text.trim()) { sheetEditing = null; return renderRoutesTab(); }
     const { r, id, existing, hub } = sheetTarget(sheetEditing.text, sheetEditing.fallback);
     if (!id) { alert("Add the route number first."); return; }
     if (!Object.keys(r.days).length) { alert("No days found in the sheet."); return; }
@@ -1286,24 +1307,29 @@ function renderSheetEditor() {
     const sheets = loadObj("sheets");
     sheets[id] = { text: sheetEditing.text, keep, week: weekKey(new Date()) };
     saveObj("sheets", sheets);
-    sheetEditing = null;
+    sheetEditing = null; editing = null;
     store("route", id);
     renderPickers();
     render();
+    renderRoutesTab(`Saved route ${id}. It's on the Roads tab now.`);
+    window.scrollTo(0, 0);
   };
   $("sheet-week").onclick = () => save(false);
   $("sheet-keep").onclick = () => save(true);
-  $("sheet-cancel").onclick = () => { sheetEditing = null; render(); };
+  $("sheet-cancel").onclick = () => { sheetEditing = null; renderRoutesTab(); window.scrollTo(0, 0); };
   if ($("sheet-remove")) $("sheet-remove").onclick = () => {
     const sheets = loadObj("sheets"); delete sheets[cur.id]; saveObj("sheets", sheets);
-    sheetEditing = null; renderDays(); render();
+    sheetEditing = null; editing = null; renderDays(); render(); renderRoutesTab("Route sheet removed.");
   };
   if ($("route-delete")) $("route-delete").onclick = () => {
     if (!confirm(`Delete route ${cur.id} and its route sheet from this phone?`)) return;
     store("myRoutes", JSON.stringify(loadRoutesOnPhone().filter((x) => x.id !== cur.id)));
     const sheets = loadObj("sheets"); delete sheets[cur.id]; saveObj("sheets", sheets);
+    const notes = loadObj("notes");
+    for (const k of Object.keys(notes)) if (k.startsWith(`${cur.id}|`)) delete notes[k];
+    saveObj("notes", notes);
     routes.splice(routes.findIndex((x) => x.id === cur.id), 1);
-    sheetEditing = null; store("route", routes[0].id); renderPickers(); render();
+    sheetEditing = null; editing = null; store("route", routes[0].id); renderPickers(); render(); renderRoutesTab(`Deleted route ${cur.id}.`);
   };
 }
 
@@ -1314,51 +1340,110 @@ function openSheet(isNew = false) {
   sheetEditing = isNew
     ? { text: "", routeId: "", fallback: null, isNew: true }
     : { text: saved && (saved.keep || saved.week === weekKey(new Date())) ? saved.text : "", routeId: "", fallback: route.id };
-  render();
-  window.scrollTo(0, $("trip").offsetTop - 10);
+  renderSheetEditor();
+  window.scrollTo(0, 0);
 }
 
-// ---------- the edit screen ----------
+// ---------- the Routes tab ----------
+// Edit a route's towns for a day, keep notes for it, paste a route sheet or add
+// a route. Background updates redraw the Roads tab only, never what's being typed here.
 
-function renderEditor() {
+// "notes": { "3166|mon": "Back door after 6" }, on this phone only
+const noteFor = (key) => loadObj("notes")[key] || "";
+
+function unsaved() {
+  if (!editing) return false;
+  const [id, d] = editing.key.split("|");
+  const route = routes.find((r) => r.id === id);
+  return !!route && (JSON.stringify(editing.stops) !== JSON.stringify(currentStops(route, d).stops) || editing.note !== noteFor(editing.key));
+}
+
+function renderRoutesTab(msg = "") {
+  if (sheetEditing) return renderSheetEditor();
   const route = routes.find((r) => r.id === $("route").value);
+  const k = `${route.id}|${day}`;
+  if (editing?.key !== k) editing = { key: k, stops: [...currentStops(route, day).stops], note: noteFor(k) };
   const hub = towns[route.hub];
   const d = nextDate(day);
-  const isToday = dateKey(d) === dateKey(new Date());
-  const when = isToday ? "today" : `${DAY_NAMES[day]} ${d.getMonth() + 1}/${d.getDate()}`;
+  const when = dateKey(d) === dateKey(new Date()) ? "today" : `${DAY_NAMES[day]} ${d.getMonth() + 1}/${d.getDate()}`;
   const s = editing.stops;
+  const cur = currentStops(route, day);
   const changed = JSON.stringify(s) !== JSON.stringify(originalStops(route, day));
+  const pending = JSON.stringify(s) !== JSON.stringify(cur.stops);
+  // a saved route sheet decides the towns for its days, so "every week" is changed there
+  const bySheet = !!sheetFor(route, day)?.days[day]?.towns.length;
+  const full = FULL_DAY[day];
 
-  $("trip").innerHTML = `
-    <h3 class="ed-title">Stops for route ${route.id} on ${DAY_NAMES[day]}</h3>
-    <ol class="stops">
-      <li class="fixed"><span>Leave ${esc(hub.name)}</span></li>
-      ${s.length ? s.map((id, i) => `
-        <li>
-          <span class="stop-name">${esc(towns[id].name)}</span>
-          <button class="icon" data-up="${i}" ${i === 0 ? "disabled" : ""} aria-label="Move ${esc(towns[id].name)} earlier">↑</button>
-          <button class="icon" data-down="${i}" ${i === s.length - 1 ? "disabled" : ""} aria-label="Move ${esc(towns[id].name)} later">↓</button>
-          <button class="icon remove" data-remove="${i}" aria-label="Remove ${esc(towns[id].name)}">✕</button>
-        </li>`).join("") : '<li class="fixed quiet"><span>No stops: in town all day</span></li>'}
-      <li class="fixed"><span>Back to ${esc(hub.name)}</span></li>
-    </ol>
+  $("routes-tab").innerHTML = `
+    ${msg ? `<div class="saved-msg" role="status">✓ ${esc(msg)}</div>` : ""}
+    <section class="panel">
+      <h3 class="ed-title">Change a route's towns</h3>
+      <p class="quiet">Nothing changes until you tap a save button, and you can always put the original back. Changes are kept on this phone only.</p>
+      <label class="field" for="r-route">1. Pick the route</label>
+      <select id="r-route">${$("route").innerHTML}</select>
+      <div class="field-label">2. Pick the day</div>
+      <div class="days" role="group" aria-label="Day to change">${daysOf(route).map((x) => `<button class="chip${x === day ? " on" : ""}" data-rday="${x}" aria-pressed="${x === day}">${DAY_NAMES[x]}</button>`).join("")}</div>
+      <div class="field-label">3. Put the towns in driving order</div>
+      <ol class="stops">
+        <li class="fixed"><span>Leave ${esc(hub.name)}</span></li>
+        ${s.length ? s.map((id, i) => `
+          <li>
+            <span class="stop-name">${esc(towns[id].name)}</span>
+            <button class="icon" data-up="${i}" ${i === 0 ? "disabled" : ""} aria-label="Move ${esc(towns[id].name)} earlier">↑</button>
+            <button class="icon" data-down="${i}" ${i === s.length - 1 ? "disabled" : ""} aria-label="Move ${esc(towns[id].name)} later">↓</button>
+            <button class="icon remove" data-remove="${i}" aria-label="Remove ${esc(towns[id].name)}">✕</button>
+          </li>`).join("") : '<li class="fixed quiet"><span>No other towns: in town all day</span></li>'}
+        <li class="fixed"><span>Back to ${esc(hub.name)}</span></li>
+      </ol>
+      <label class="field" for="add-town">Add a town</label>
+      <input id="add-town" type="search" placeholder="Type a town name" autocomplete="off" enterkeyhint="search">
+      <div id="matches" class="matches"></div>
+      <div class="field-label">4. Save it</div>
+      ${bySheet ? `<p class="quiet">This route has a saved route sheet for ${full}. To change every ${full}, edit the route sheet below.</p>` : ""}
+      <div class="ed-actions">
+        ${bySheet ? "" : `<button class="btn primary" id="save-always" ${pending || cur.from === "once" ? "" : "disabled"}>Save for every ${full}</button>`}
+        <button class="btn" id="save-once" ${pending ? "" : "disabled"}>Only ${when}</button>
+      </div>
+      ${pending ? '<p class="warn" id="not-saved">Not saved yet.</p>' : ""}
+      ${changed && !bySheet ? '<button class="linkish" id="reset">Put back the original towns</button>' : ""}
+    </section>
 
-    <label class="field" for="add-town">Add a stop</label>
-    <input id="add-town" type="search" placeholder="Type a town name" autocomplete="off" enterkeyhint="search">
-    <div id="matches" class="matches"></div>
+    <section class="panel">
+      <h3 class="ed-title">Notes for route ${esc(route.id)} on ${full}s</h3>
+      <p class="quiet">Anything worth remembering, like which door to use or what time they open. It shows at the top of this route every ${full}.</p>
+      <textarea id="note-text" rows="3" aria-label="Notes">${esc(editing.note)}</textarea>
+      <div class="ed-actions"><button class="btn primary" id="note-save">Save note</button></div>
+    </section>
 
-    <div class="ed-actions">
-      <button class="btn primary" id="save-always">Save for every ${DAY_NAMES[day]}</button>
-      <button class="btn" id="save-once">Only ${when}</button>
-      <button class="btn" id="cancel">Cancel</button>
-    </div>
-    ${changed ? "" : '<p class="quiet">This matches the original route.</p>'}
-    <button class="linkish" id="reset">Put back the original stops</button>`;
+    <section class="panel">
+      <h3 class="ed-title">Stores for route ${esc(route.id)}</h3>
+      <p class="quiet">Got a list of stops from the regular driver? Paste it in and the app uses those stores instead, for one week or every week.</p>
+      <button class="btn" id="sheet-btn">📋 ${loadObj("sheets")[route.id] ? "Edit the" : "Paste a"} route sheet</button>
+    </section>
 
-  const redraw = () => renderEditor();
-  for (const b of $("trip").querySelectorAll("[data-remove]")) b.onclick = () => { s.splice(+b.dataset.remove, 1); redraw(); };
-  for (const b of $("trip").querySelectorAll("[data-up]")) b.onclick = () => { const i = +b.dataset.up; [s[i - 1], s[i]] = [s[i], s[i - 1]]; redraw(); };
-  for (const b of $("trip").querySelectorAll("[data-down]")) b.onclick = () => { const i = +b.dataset.down; [s[i + 1], s[i]] = [s[i], s[i + 1]]; redraw(); };
+    <section class="panel">
+      <h3 class="ed-title">Add a new route</h3>
+      <p class="quiet">For a route that isn't in the list. You need its number and its stops for each day.</p>
+      <button class="btn" id="new-route-btn">＋ New route</button>
+    </section>`;
+
+  const box = $("routes-tab");
+  const redraw = () => renderRoutesTab();
+  const leave = () => !unsaved() || confirm("You have changes here that aren't saved. Leave them behind?");
+  const sel = $("r-route");
+  sel.value = route.id;
+  sel.onchange = () => {
+    if (!leave()) { sel.value = route.id; return; }
+    $("route").value = sel.value; $("route").onchange(); redraw();
+  };
+  for (const b of box.querySelectorAll("[data-rday]")) b.onclick = () => {
+    if (b.dataset.rday === day || !leave()) return;
+    editing = null; homeAsked = false; timeOpen = false; offDate = null; day = b.dataset.rday;
+    renderDays(); render(); redraw();
+  };
+  for (const b of box.querySelectorAll("[data-remove]")) b.onclick = () => { s.splice(+b.dataset.remove, 1); redraw(); };
+  for (const b of box.querySelectorAll("[data-up]")) b.onclick = () => { const i = +b.dataset.up; [s[i - 1], s[i]] = [s[i], s[i - 1]]; redraw(); };
+  for (const b of box.querySelectorAll("[data-down]")) b.onclick = () => { const i = +b.dataset.down; [s[i + 1], s[i]] = [s[i], s[i + 1]]; redraw(); };
 
   const input = $("add-town");
   input.oninput = () => {
@@ -1375,23 +1460,31 @@ function renderEditor() {
     for (const b of $("matches").querySelectorAll("[data-add]")) b.onclick = () => { s.push(b.dataset.add); redraw(); $("add-town").focus(); };
   };
 
-  const close = () => { editing = null; render(); };
-  const k = `${route.id}|${day}`;
-  $("save-always").onclick = () => {
+  const done = (text) => { render(); renderRoutesTab(text); window.scrollTo(0, 0); };
+  if ($("save-always")) $("save-always").onclick = () => {
     const edits = loadObj("edits");
     if (changed) edits[k] = [...s]; else delete edits[k];
     saveObj("edits", edits);
     const once = loadObj("once"); delete once[k]; saveObj("once", once);
-    close();
+    done(`Saved for every ${full}. It's on the Roads tab now.`);
   };
   $("save-once").onclick = () => {
     const once = loadObj("once");
     once[k] = { date: dateKey(d), stops: [...s] };
     saveObj("once", once);
-    close();
+    done(`Saved for ${when} only. It's on the Roads tab now.`);
   };
-  $("cancel").onclick = close;
-  $("reset").onclick = () => { editing.stops = originalStops(route, day); redraw(); };
+  if ($("reset")) $("reset").onclick = () => { editing.stops = originalStops(route, day); redraw(); };
+  $("note-text").oninput = (e) => { editing.note = e.target.value; };
+  $("note-save").onclick = () => {
+    const notes = loadObj("notes");
+    editing.note = editing.note.trim();
+    if (editing.note) notes[k] = editing.note; else delete notes[k];
+    saveObj("notes", notes);
+    done(editing.note ? `Note saved for ${full}s.` : "Note removed.");
+  };
+  $("sheet-btn").onclick = () => { if (leave()) { editing = null; openSheet(false); } };
+  $("new-route-btn").onclick = () => { if (leave()) { editing = null; openSheet(true); } };
 }
 
 // ---------- cameras ----------
@@ -1527,8 +1620,21 @@ function stopsLine(label, stores, town) {
   };
   dayRun.push(...stores.map((s) => ({ name: s.name, town: town.name, at: where(s) })));
   const go = (s) => `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(where(s))}`;
-  return `<div class="line"><span class="tag">Stops</span> <b>${esc(label)}</b>
-    <ul class="store-list">${stores.map((s) => `<li><a class="store-go" href="${go(s)}" target="_blank" rel="noopener">${esc(s.name)} <span aria-hidden="true">↗</span></a>${s.note ? `<div class="store-note">${esc(s.note)}</div>` : ""}</li>`).join("")}</ul></div>`;
+  const list = `<ul class="store-list">${stores.map((s) => `<li><a class="store-go" href="${go(s)}" target="_blank" rel="noopener">${esc(s.name)} <span aria-hidden="true">↗</span></a>${s.note ? `<div class="store-note">${esc(s.note)}</div>` : ""}</li>`).join("")}</ul>`;
+  // one store: nothing to fold up
+  if (stores.length === 1) return `<div class="line"><b>${esc(label)}</b>${list}</div>`;
+  const key = `${$("route").value}|${day}|${label}`;
+  return `<details class="line stops-fold" data-fold="${esc(key)}"${foldOpen[key] ?? showAllStops() ? " open" : ""}>
+    <summary><b>${esc(label)}</b> <span class="quiet">· ${stores.length} stops</span></summary>${list}</details>`;
+}
+
+// Store lists fold up per town. "Show every store" is remembered; opening one town isn't.
+let foldOpen = {};
+function showAllStops() { return store("showStops") === "1"; }
+function hookFolds() {
+  for (const f of $("trip").querySelectorAll("[data-fold]")) f.ontoggle = () => { foldOpen[f.dataset.fold] = f.open; };
+  const all = $("fold-all");
+  if (all) all.onclick = () => { store("showStops", showAllStops() ? "0" : "1"); foldOpen = {}; render(); };
 }
 
 // Turns links in a note into tappable links.
@@ -1546,7 +1652,7 @@ function legCard(title, sub, level, rep, wx, sens, i, leg, reverse, cams = [], e
   return `
     <div class="leg${openLegs[key] ? " open" : ""}">
       <div class="leg-head" data-open="${i}" data-key="${esc(key)}" role="button" tabindex="0" aria-label="${title.replace(/<[^>]+>/g, "")}, show details">
-        <div class="badge-col">${badge(level === "good" && rep.roadCounts && roadUnverified(rep) ? "goodold" : level)}${hazardLine(hazards)}</div>
+        <div class="badge-row">${badge(level === "good" && rep.roadCounts && roadUnverified(rep) ? "goodold" : level || (wx.loading ? "wait" : null))}${hazardLine(hazards)}<span class="chev" aria-hidden="true">›</span></div>
         <div class="leg-text"><b>${title}</b><br>
           <span class="quiet">${sub}</span>
           ${extra}
@@ -1554,7 +1660,6 @@ function legCard(title, sub, level, rep, wx, sens, i, leg, reverse, cams = [], e
           <div class="line"><span class="tag">Weather</span> ${wxLine}</div>
           ${worstSensor ? `<div class="line"><span class="tag">Pavement</span> ${esc(cap(worstSensor.why))} at ${esc(worstSensor.name)}</div>` : ""}
         </div>
-        <span class="chev" aria-hidden="true">›</span>
       </div>
       ${cameraStrip(cams)}
       <div class="leg-body">
@@ -1617,7 +1722,7 @@ function renderFreshness() {
 
 // ---------- backup ----------
 // Everything the driver sets up on the phone, in one file he can keep and restore.
-const BACKUP_KEYS = ["edits", "once", "sheets", "myRoutes", "built-legs", "route", "home", "roadlog", "useLoc", "times", "runs", "wxrec"];
+const BACKUP_KEYS = ["edits", "once", "sheets", "myRoutes", "built-legs", "route", "home", "roadlog", "useLoc", "times", "runs", "wxrec", "notes", "showStops"];
 
 function setupBackup() {
   const msg = (t) => { $("backup-msg").textContent = t; };
@@ -1676,9 +1781,9 @@ function showTab(name) {
     b.setAttribute("aria-selected", b.dataset.tab === name);
   }
   for (const el of document.querySelectorAll("main > [data-tab]")) {
-    if (el.id === "heads-up" || el.id === "home-drive") { el.classList.toggle("tab-off", name !== "roads"); continue; }
-    el.hidden = el.dataset.tab !== name;
+    el.classList.toggle("tab-off", el.dataset.tab !== name);
   }
+  if (name === "routes") renderRoutesTab();
   if (name === "facts") renderFactsTab();
   if (name === "log") { renderLogTally(); renderTimesList(); }
   window.scrollTo(0, 0);
@@ -1687,7 +1792,7 @@ function showTab(name) {
 // The stores for a route's day: its route sheet if there is one, else routes.json.
 function storesForFacts(route, d) {
   const sd = sheetFor(route, d)?.days[d];
-  if (sd) return sd.towns.flatMap((t) => t.stores.map((x) => [t.id, x.name]));
+  if (sd?.towns.length) return sd.towns.flatMap((t) => t.stores.map((x) => [t.id, x.name]));
   return (route.stores?.[d] || []).map(([t, name]) => [t, name]);
 }
 
