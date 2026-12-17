@@ -1840,16 +1840,16 @@ async function start() {
 }
 
 // ---------- soft updates (no reload, no jumping) ----------
-const APP_VERSION = "?v=dev".slice(3);     // the commit, stamped on publish
+const APP_VERSION = "?v=dev".slice(3);     // fingerprint of the app's files, stamped on publish
 let lastWeather = Date.now();
 
 // data/status.json is a few bytes: when the road data was downloaded and which
 // app version is live. Only when the road data changed is the big file fetched.
 async function checkForNews() {
   let st;
-  try { st = await (await fetch("data/status.json", { cache: "no-store" })).json(); } catch { return; }
+  try { st = await (await fetch(`data/status.json?t=${Date.now()}`, { cache: "no-store" })).json(); } catch { return; }
   if (st.fetched_at && st.fetched_at !== roads?.fetched_at) { await loadRoads(); render(); }
-  if (st.app && APP_VERSION !== "dev" && st.app !== APP_VERSION) $("update-bar").hidden = false;
+  $("update-bar").hidden = !st.app || APP_VERSION === "dev" || st.app === APP_VERSION;
 }
 
 // Ask NWS again for every forecast on screen; the old ones stay up until the new ones land.

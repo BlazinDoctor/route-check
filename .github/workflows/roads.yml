@@ -53,17 +53,18 @@ jobs:
           echo "$result"
           case "$result" in SKIPPED*) echo "deploy=no" >> "$GITHUB_OUTPUT";; *) echo "deploy=yes" >> "$GITHUB_OUTPUT";; esac
 
-      # stamp every script and stylesheet link with this commit, so a phone never
-      # mixes an old cached file with a new one after an update
+      # stamp every script and stylesheet link with a fingerprint of the app's own
+      # files, so a phone never mixes an old cached file with a new one, and a
+      # commit that doesn't change the app doesn't offer an update
       - name: Stamp file versions
         if: steps.fetch.outputs.deploy == 'yes'
         run: |
-          v="${GITHUB_SHA::7}"
+          v=$(ls index.html sw.js styles.css manifest.webmanifest js/*.js data/*.json | grep -v roads-now | grep -v status | xargs cat | sha256sum | cut -c1-7)
           sed -i "s/?v=dev/?v=$v/g" index.html sw.js js/*.js
           grep -c "?v=$v" index.html
           # a few bytes the app checks every minute: when the road data changed,
           # and which app version is live (so open copies can offer an update)
-          python -c "import json; d=json.load(open('data/roads-now.json')); json.dump({'fetched_at': d['fetched_at'], 'trigger': d.get('trigger',''), 'app': '$v'}, open('data/status.json','w'))"
+          python -c "import json; d=json.load(open('data/roads-now.json')); json.dump({'fetched_at': d['fetched_at'], 'trigger': d.get('trigger',''), 'app': '$v', 'commit': '${GITHUB_SHA::7}'}, open('data/status.json','w'))"
           cat data/status.json
 
       - uses: actions/configure-pages@v6
