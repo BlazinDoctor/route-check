@@ -1,6 +1,6 @@
 import { reportsForLeg, reportsNearTown, roadBase, sensorsNear, camerasForLeg, camerasNearTown, camerasNearSpots, miles, bearing, LEVELS, worse } from "./roads.js?v=dev";
 import { gridHours, activeAlerts, weatherForLeg, windowFor, clock, currentHour, nowIcon, weekStorms } from "./weather.js?v=dev";
-import { sunTimes } from "./sun.js?v=dev";
+import { sunTimes, skyNow } from "./sun.js?v=dev";
 import { parseSheet, stopsFromSheet, guessHub } from "./sheet.js?v=dev";
 import { buildLeg, savedBuiltLegs, nwsPoint } from "./legbuild.js?v=dev";
 import { renderFacts } from "./facts.js?v=dev";
@@ -437,27 +437,29 @@ function renderNow() {
   }
   if (nowState.err && !useLoc) el.innerHTML += `<div class="quiet">${esc(nowState.err)}</div>`;
   const a = $("now-loc"), b = $("now-hub");
-  if (a) a.onclick = () => { store("useLoc", "1"); nowState.err = ""; nowState.locAt = 0; renderNow(); };
-  if (b) b.onclick = () => { store("useLoc", "0"); renderNow(); };
+  if (a) a.onclick = () => { store("useLoc", "1"); nowState.err = ""; nowState.locAt = 0; renderNow(); renderDark(towns[route.hub]); };
+  if (b) b.onclick = () => { store("useLoc", "0"); renderNow(); renderDark(towns[route.hub]); };
 }
 
-// A small notice at the top while it's dark at the hub: from dusk (civil, sun
-// 6 degrees down) until first light the next morning.
+// One line under the weather: dark until, getting light, light until, getting
+// dark. Its color follows the sky. The town is only named when the weather is
+// for somewhere else.
 function renderDark(hub) {
-  const now = Date.now();
-  const today = sunTimes(new Date(), hub.lat, hub.lon);
-  const el = $("dark");
-  if (!today.light || (now >= today.light && now < today.dark)) { el.hidden = true; return; }
+  const el = $("dark"), sky = skyNow(new Date(), hub.lat, hub.lon);
+  el.hidden = !sky;
+  if (!sky) return;
   const t = (ms) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-  let next = today;
-  if (now >= today.light) {
-    const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1);
-    next = sunTimes(tomorrow, hub.lat, hub.lon);
-  }
-  // one short line under the weather; the town is only named when the weather is for somewhere else
-  el.textContent = `☾ Dark${store("useLoc") === "1" ? ` in ${hub.name}` : ""} until ${t(next.light)} · sunrise ${t(next.rise)}`;
-  el.hidden = false;
+  const at = store("useLoc") === "1" ? ` in ${hub.name}` : "";
+  el.textContent = {
+    night: () => `☾ Dark${at} until ${t(sky.light)} · sunrise ${t(sky.rise)}`,
+    dawn: () => `🌅 Getting light${at} · sunrise ${t(sky.rise)}`,
+    day: () => `☀️ Light${at} until ${t(sky.dark)} · sunset ${t(sky.set)}`,
+    dusk: () => `🌇 Getting dark${at} · fully dark ${t(sky.dark)}`,
+  }[sky.state]();
+  el.style.background = `rgb(${sky.color.join(",")})`;
+  el.style.borderColor = `rgb(${sky.color.map((x) => x + 22).join(",")})`;
 }
+setInterval(() => { const r = routes?.find((x) => x.id === $("route").value); if (r && !document.hidden) renderDark(towns[r.hub]); }, 60000);
 
 // Miles for each day of the route and the week's total, under the day buttons.
 // A day with a road the phone hasn't worked out yet shows "?".

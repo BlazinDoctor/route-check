@@ -117,7 +117,7 @@ input[type="search"] {
 
 .dark-note {
   margin: 0 0 .7rem; padding: .35rem .7rem; font-size: .88rem; color: #c9cfe0;
-  background: #1a1f2e; border: 1px solid #2c3550; border-radius: .5rem;
+  background: #1a1f2e; border: 1px solid #2c3550; border-radius: .5rem; transition: background 1s;
 }
 
 /* good, but only on old road reports: grey instead of green */

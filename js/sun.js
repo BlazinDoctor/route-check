@@ -29,3 +29,23 @@ export function sunTimes(date, lat, lon) {
     light: sunTime(date, lat, lon, true, -6), dark: sunTime(date, lat, lon, false, -6),
   };
 }
+
+// What the sky is doing at `now`: night, dawn (first light to sunrise), day or
+// dusk (sunset to dark), the times that matter next, and a background color that
+// slides between night, a dusky purple (not red: that means a warning here) and day. Day stays a muted blue so the
+// dark theme holds.
+const NIGHT = [26, 31, 46], WARM = [76, 56, 88], DAY = [36, 62, 92];
+const blend = (a, b, f) => a.map((x, i) => Math.round(x + (b[i] - x) * f));
+const twilight = (f) => (f < 0.5 ? blend(NIGHT, WARM, f * 2) : blend(WARM, DAY, f * 2 - 1));
+
+export function skyNow(now, lat, lon) {
+  const s = sunTimes(now, lat, lon), ms = +now;
+  if (!s.light) return null;
+  if (ms < s.light) return { state: "night", light: s.light, rise: s.rise, color: NIGHT };
+  if (ms < s.rise) return { state: "dawn", rise: s.rise, color: twilight((ms - s.light) / (s.rise - s.light)) };
+  if (ms < s.set) return { state: "day", set: s.set, dark: s.dark, color: DAY };
+  if (ms < s.dark) return { state: "dusk", dark: s.dark, color: twilight((s.dark - ms) / (s.dark - s.set)) };
+  const next = new Date(now); next.setDate(next.getDate() + 1);
+  const n = sunTimes(next, lat, lon);
+  return { state: "night", light: n.light, rise: n.rise, color: NIGHT };
+}
