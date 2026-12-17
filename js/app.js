@@ -1595,6 +1595,7 @@ function renderRun(route) {
   const go = s ? mapsRun([...dayRun, ...home].slice(i, i + MAPS_MAX_STOPS)) : shop;
   box.innerHTML = `
     <div class="run-name">${s ? esc(s.name).replace(/(\([^)]*\))$/, "<small>$1</small>") : "All stops done"}</div>
+    <div class="run-pull">${s?.pull || "&nbsp;"}</div>
     <div class="quiet run-sub">${s ? `Stop ${i + 1} of ${n} · ${esc(s.town)}${then ? ` · then ${esc(then.name)}` : " · last one"}` : shop ? "GO takes you back to the shop" : ""}</div>
     <div class="run-btns">
       <button class="btn" id="run-prev" aria-label="Previous stop" ${i === 0 ? "disabled" : ""}>‹</button>
@@ -1630,7 +1631,7 @@ function pullDate(route, town, s, date) {
   }
   return null;
 }
-const pullText = (d) => d ? `Pull ${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getDay()]} ${d.getMonth() + 1}/${d.getDate()}` : "";
+const pullText = (d) => d ? `Pull ${d.getMonth() + 1}/${d.getDate()}` : "";
 
 function stopsLine(label, stores, town) {
   if (!stores.length) return "";
@@ -1646,11 +1647,10 @@ function stopsLine(label, stores, town) {
     if (a && /^\d/.test(a)) return a.includes(",") ? `${name}, ${a}` : `${name}, ${a}, ${town.name}, ${town.state || "ND"}`;
     return `${s.name}, ${town.name}, ${town.state || "ND"}`;
   };
-  dayRun.push(...stores.map((s) => ({ name: s.name, town: town.name, at: where(s) })));
-  const go = (s) => `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(where(s))}`;
   const route = routes.find((r) => r.id === $("route").value), date = pickedDate();
-  const pull = (s) => { const t = pullText(pullDate(route, town, s, date)); return t ? ` <span class="pull">${t}</span>` : ""; };
-  const list = `<ul class="store-list">${stores.map((s) => `<li><a class="store-go" href="${go(s)}" target="_blank" rel="noopener">${esc(s.name)} <span aria-hidden="true">↗</span></a>${pull(s)}${s.note ? `<div class="store-note">${esc(s.note)}</div>` : ""}</li>`).join("")}</ul>`;
+  dayRun.push(...stores.map((s) => ({ name: s.name, town: town.name, at: where(s), pull: pullText(pullDate(route, town, s, date)) })));
+  const go = (s) => `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(where(s))}`;
+  const list = `<ul class="store-list">${stores.map((s) => `<li><a class="store-go" href="${go(s)}" target="_blank" rel="noopener">${esc(s.name)} <span aria-hidden="true">↗</span></a>${s.note ? `<div class="store-note">${esc(s.note)}</div>` : ""}</li>`).join("")}</ul>`;
   // one store: nothing to fold up
   if (stores.length === 1) return `<div class="line"><b>${esc(label)}</b>${list}</div>`;
   const key = `${$("route").value}|${day}|${label}`;
