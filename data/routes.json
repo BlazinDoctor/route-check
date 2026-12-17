@@ -407,6 +407,7 @@
           ["bismarck", "Target"],
           ["bismarck", "Family Fare South"],
           ["bismarck", "Cash Wise South"],
+          ["bismarck", "Pony Express"],
           ["bismarck", "Runway Express"],
           ["bismarck", "Expressway C-Store"],
           ["bismarck", "Cash Wise North"],
@@ -415,9 +416,8 @@
           ["bismarck", "Baptist Home"],
           ["bismarck", "Edgewood Village"],
           ["bismarck", "Family Dollar"],
-          ["bismarck", "Jack's Steakhouse"],
-          ["bismarck", "Pony Express"],
-          ["bismarck", "The Terrace"]
+          ["bismarck", "The Terrace"],
+          ["bismarck", "Jack's Steakhouse"]
         ],
         "fri": [
           ["bismarck", "Target"],
