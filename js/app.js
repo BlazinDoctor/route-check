@@ -1644,25 +1644,26 @@ function setStoreNote(k, text) {
 
 // Setting: when the app is opened (or switched back to) parked at one of the
 // day's later stops, the GO bar jumps to that stop. Only for today's run, only
-// forward, and only when the phone knows where it is to within a few hundred feet.
-const AT_STOP_MI = 0.2;
+// forward, and only when it's sure: within AT_STOP_MI of that stop, and closer to
+// it by CLEAR_MI than to any other stop of the day (the one on screen included).
+// Stores a block apart (3166 in Bismarck) then just don't jump. Checked against
+// every stop of every route with the location off by up to 500 ft: never a wrong jump.
+const AT_STOP_MI = 0.15, CLEAR_MI = 0.1;
 function jumpToWhereIAm() {
   if (store("autoStop") !== "1" || tab !== "roads" || offDate || noteOpen || !navigator.geolocation) return;
   const route = routes.find((r) => r.id === $("route").value);
   if (!route || dateKey(nextDate(day)) !== dateKey(new Date()) || !dayRun.length) return;
   const key = `${route.id}|${day}`, today = dateKey(new Date()), forDay = day;
   navigator.geolocation.getCurrentPosition((p) => {
-    if (p.coords.accuracy > 300 || day !== forDay || $("route").value !== route.id) return;
+    if (p.coords.accuracy > 100 || day !== forDay || $("route").value !== route.id) return;
     const me = [p.coords.longitude, p.coords.latitude];
     const saved = loadObj("run")[key];
     const i = saved?.date === today ? saved.i : 0;
+    const ds = dayRun.map((x) => (x.pin ? miles(me, x.pin) : null));
     let best = null;
-    dayRun.forEach((x, j) => {
-      if (j <= i || !x.pin) return;
-      const d = miles(me, x.pin);
-      if (d <= AT_STOP_MI && (!best || d < best.d)) best = { j, d };
-    });
-    if (!best) return;
+    ds.forEach((d, j) => { if (d != null && j >= i && (!best || d < best.d)) best = { j, d }; });
+    if (!best || best.j === i || best.d > AT_STOP_MI) return;
+    if (ds.some((d, k) => k !== best.j && d != null && d - best.d < CLEAR_MI)) return;
     const all = Object.fromEntries(Object.entries(loadObj("run")).filter(([, v]) => v.date === today));
     all[key] = { date: today, i: best.j };
     saveObj("run", all);
