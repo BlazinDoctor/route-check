@@ -1964,12 +1964,14 @@ async function start() {
   renderPickers();
   render();
   setupTabs();
+  resumeAfterUpdate();
+  checkForNews(true);
   // soft updates: new road data, fresh weather, and a note when a newer app is live
   setInterval(checkForNews, 60000);
   setInterval(refreshWeather, 15 * 60000);
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return;
-    checkForNews();
+    checkForNews(true);
     if (Date.now() - lastWeather > 15 * 60000) refreshWeather();
   });
 }
@@ -1980,11 +1982,44 @@ let lastWeather = Date.now();
 
 // data/status.json is a few bytes: when the road data was downloaded and which
 // app version is live. Only when the road data changed is the big file fetched.
-async function checkForNews() {
+// back: the app was just opened or switched back to. A newer version then loads
+// on its own, unless something is half-done (typing, an edit screen, unsaved
+// text); then the "Load it" card shows instead, like any other time.
+async function checkForNews(back = false) {
   let st;
   try { st = await (await fetch(`data/status.json?t=${Date.now()}`, { cache: "no-store" })).json(); } catch { return; }
   if (st.fetched_at && st.fetched_at !== roads?.fetched_at) { await loadRoads(); render(); }
-  $("update-bar").hidden = !st.app || APP_VERSION === "dev" || st.app === APP_VERSION;
+  const newer = !!st.app && APP_VERSION !== "dev" && st.app !== APP_VERSION;
+  // only one try per version, so a phone that can't get the new files doesn't keep reloading
+  if (newer && back && !halfDone() && sessionStorage.getItem("autoUpdated") !== st.app) {
+    sessionStorage.setItem("autoUpdated", st.app);
+    sessionStorage.setItem("resume", JSON.stringify({ tab, day, offDate, y: window.scrollY, at: Date.now() }));
+    location.reload();
+    return;
+  }
+  $("update-bar").hidden = !newer;
+}
+
+// Something the driver is in the middle of that a reload would lose.
+function halfDone() {
+  if (unsaved() || sheetEditing) return true;
+  const a = document.activeElement;
+  if (a && (a.tagName === "TEXTAREA" || (a.tagName === "INPUT" && !/^(button|submit|checkbox|radio|file)$/.test(a.type)))) return true;
+  return [...document.querySelectorAll("textarea, input")].some((x) =>
+    x.type === "checkbox" || x.type === "radio" ? x.checked !== x.defaultChecked
+      : !/^(button|submit|file|hidden)$/.test(x.type) && x.value !== x.defaultValue);
+}
+
+// After an automatic update: back to the same tab, day and spot on the page.
+function resumeAfterUpdate() {
+  let r;
+  try { r = JSON.parse(sessionStorage.getItem("resume") || "null"); } catch { r = null; }
+  sessionStorage.removeItem("resume");
+  if (!r || Date.now() - r.at > 120000) return;
+  const route = routes.find((x) => x.id === $("route").value);
+  if (r.offDate || (r.day && daysOf(route).includes(r.day))) { day = r.day; offDate = r.offDate || null; renderDays(); render(); }
+  if (r.tab && r.tab !== "roads") showTab(r.tab);
+  setTimeout(() => window.scrollTo(0, r.y || 0), 300);
 }
 
 // Ask NWS again for every forecast on screen; the old ones stay up until the new ones land.
