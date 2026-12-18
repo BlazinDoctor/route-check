@@ -1693,8 +1693,14 @@ function openViewer(k, v = 0) {
   const c = camList[k], view = c.views[v];
   $("viewer-off").hidden = true;
   $("viewer-img").hidden = false;
-  $("viewer-img").onerror = () => { $("viewer-img").hidden = true; $("viewer-off").hidden = false; };
-  $("viewer-img").src = freshUrl(view.url);
+  // the old picture stays up (dimmed, "Loading…") until NDDOT sends the new one
+  const img = $("viewer-img"), url = freshUrl(view.url);
+  const done = () => { if (img.src === url) { img.classList.remove("loading"); $("viewer-loading").hidden = true; } };
+  img.onload = done;
+  img.onerror = () => { if (img.src !== url) return; done(); img.hidden = true; $("viewer-off").hidden = false; };
+  img.classList.add("loading"); $("viewer-loading").hidden = false;
+  img.src = url;
+  if (img.complete && img.naturalWidth) done();
   $("viewer-img").alt = view.name || c.place;
   $("viewer-title").textContent = `${c.place}${c.road ? ` · ${c.road}` : ""}`;
   $("viewer-views").innerHTML = c.views.map((x, i) =>
