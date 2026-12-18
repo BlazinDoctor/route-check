@@ -116,12 +116,11 @@ let day = null;
 function renderDays() {
   const route = routes.find((r) => r.id === $("route").value);
   const days = daysOf(route);
-  const today = DAYS[new Date().getDay()];
+  const todayKey = dateKey(new Date());
   if (!days.includes(day)) {
-    // today if it's a work day, otherwise the next one (Sunday -> Monday, Wednesday -> Thursday)
-    const order = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
-    const start = order.indexOf(today);
-    day = [...order.slice(start), ...order.slice(0, start)].find((d) => days.includes(d));
+    // the day that runs next, today included (Sunday -> Monday, Wednesday -> Thursday;
+    // in a holiday week, whichever route day was moved onto today)
+    day = [...days].sort((a, b) => nextDate(a) - nextDate(b))[0];
   }
   const link = $("order-link");
   link.href = ORDER_URL.replace("{route}", route.id);
@@ -130,9 +129,10 @@ function renderDays() {
   if (offDate && !extra.some((r) => r.date === offDate)) offDate = null;
   // each day shows the date it's for, so next Tuesday isn't taken for yesterday's
   $("days").innerHTML = days.map((d) => {
-    const dt = nextDate(d);
-    return `<button class="chip${d === day && !offDate ? " on" : ""}" data-day="${d}" aria-pressed="${d === day && !offDate}">` +
-      `${DAY_NAMES[d]}<small>${d === today ? "today" : `${dt.getMonth() + 1}/${dt.getDate()}`}${isDayOff(dt) ? " off" : ""}</small></button>`;
+    const dt = nextDate(d), moved = DAYS[dt.getDay()] !== d;
+    // a holiday week moves a day: the button says which day it runs ("Wed 12/23")
+    return `<button class="chip${d === day && !offDate ? " on" : ""}${moved ? " moved" : ""}" data-day="${d}" aria-pressed="${d === day && !offDate}">` +
+      `${DAY_NAMES[d]}<small>${dateKey(dt) === todayKey ? (moved ? `today (${DAY_NAMES[DAYS[dt.getDay()]]})` : "today") : `${moved ? `${DAY_NAMES[DAYS[dt.getDay()]]} ` : ""}${dt.getMonth() + 1}/${dt.getDate()}`}</small></button>`;
   }).join("") +
     extra.map((r) => {
       const on = r.date === offDate, dt = new Date(`${r.date}T12:00:00`);
@@ -156,7 +156,7 @@ function offDayRuns(routeId) {
   const today = dateKey(new Date()), last = dateKey(new Date(Date.now() + 6 * 86400000));
   return Object.values(loadObj("runs"))
     .filter((r) => r.route === routeId && r.date >= today && r.date <= last &&
-      (r.as !== DAYS[new Date(`${r.date}T12:00:00`).getDay()]))
+      !routeDaysOn(new Date(`${r.date}T12:00:00`)).includes(r.as))
     .sort((a, b) => (a.date < b.date ? -1 : 1));
 }
 
@@ -256,11 +256,64 @@ function saveObj(key, obj) { store(key, JSON.stringify(obj)); }
 
 function dateKey(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
 
-// The next date (today included) that falls on `dayKey`.
+// The next date (today included) that `dayKey`'s route runs. Usually the next
+// date on that weekday; in a holiday week the route days move (see weekPlan).
 function nextDate(dayKey) {
-  const d = new Date();
+  const now = new Date();
+  if (WORK_DAYS.includes(dayKey)) {
+    const today = dateKey(now), mon = mondayOf(now);
+    for (let w = 0; w < 3; w++) {
+      const m = new Date(mon); m.setDate(m.getDate() + 7 * w);
+      const d = weekPlan(m)[dayKey];
+      if (d && dateKey(d) >= today) {
+        if (dateKey(d) === today) return now;
+        return d;
+      }
+    }
+  }
+  const d = new Date(now);
   while (DAYS[d.getDay()] !== dayKey) d.setDate(d.getDate() + 1);
   return d;
+}
+
+// ---------- holiday weeks ----------
+// A normal week the route days are Mon, Tue, Thu, Fri (Wednesday and Sunday off,
+// Saturday merchandising). In a holiday week the driver marks the days off
+// (Settings > Holidays); the route days then fill the open days in order, first
+// to first: Monday off -> Mon's route on Tue, Tue's on Wed. Friday off -> Thu's
+// on Wed, Fri's on Thu. Saturday is used only when the weekdays run out
+// (Thursday and Friday off -> Fri's route on Sat).
+function mondayOf(date) {
+  const m = new Date(date); m.setHours(12, 0, 0, 0);
+  m.setDate(m.getDate() - (m.getDay() === 0 ? -1 : m.getDay() - 1));   // Sunday belongs to the week ahead
+  return m;
+}
+const planMemo = new Map();
+function weekPlan(monday) {
+  const memoKey = `${dateKey(monday)}|${store("holidays") || ""}`;
+  if (planMemo.has(memoKey)) return planMemo.get(memoKey);
+  const plan = planWith(monday, isDayOff);
+  planMemo.set(memoKey, plan);
+  return plan;
+}
+function planWith(monday, isOff) {
+  const week = Array.from({ length: 6 }, (_, i) => { const d = new Date(monday); d.setDate(d.getDate() + i); return d; });
+  const at = (k) => week[["mon", "tue", "wed", "thu", "fri", "sat"].indexOf(k)];
+  const plan = {};
+  if (WORK_DAYS.every((k) => !isOff(at(k)))) for (const k of WORK_DAYS) plan[k] = at(k);
+  else {
+    const open = week.slice(0, 5).filter((d) => !isOff(d));
+    if (open.length < WORK_DAYS.length && !isOff(week[5])) open.push(week[5]);
+    WORK_DAYS.forEach((k, i) => { plan[k] = open[i] || null; });
+  }
+  return plan;
+}
+// Which of the route's days run on a date (usually its own weekday).
+function routeDaysOn(date) {
+  const plan = weekPlan(mondayOf(date)), k = dateKey(date);
+  const moved = WORK_DAYS.filter((d) => plan[d] && dateKey(plan[d]) === k);
+  const wd = DAYS[date.getDay()];
+  return WORK_DAYS.includes(wd) ? moved : [...moved, ...(isDayOff(date) ? [] : [wd])];
 }
 
 function originalStops(route, d) {
@@ -843,7 +896,7 @@ function logSnapshot(route, level, isToday) {
   const e = log[k];
   if (e?.answer) return;
   if (e && now.getHours() >= 12) return;            // keep the morning's last rating
-  log[k] = { date: dateKey(now), route: route.id, day: DAYS[now.getDay()], said: level, at: now.toISOString() };
+  log[k] = { date: dateKey(now), route: route.id, day: routeDaysOn(now)[0] || DAYS[now.getDay()], said: level, at: now.toISOString() };
   saveObj("roadlog", log);
 }
 
@@ -953,8 +1006,10 @@ function recordFor(routeId, d) {
 // The most recent date on that weekday, today included: what "log a time" fills in.
 function lastDateFor(d) {
   const x = new Date();
-  while (DAYS[x.getDay()] !== d) x.setDate(x.getDate() - 1);
-  return x;
+  for (let i = 0; i < 14; i++) { if (routeDaysOn(x).includes(d)) return x; x.setDate(x.getDate() - 1); }
+  const y = new Date();
+  while (DAYS[y.getDay()] !== d) y.setDate(y.getDate() - 1);
+  return y;
 }
 
 function timeForm(route) {
@@ -1828,11 +1883,18 @@ function holidayButtons(h, picked) {
       `<span class="hol-star">${k === star ? "★" : ""}</span>${DAY_NAMES[DAYS[d.getDay()]]}<small>${d.getMonth() + 1}/${d.getDate()}</small></button>`;
   }).join("")}</div>`;
 }
-function holidayStatus(a) {
+function holidayStatus(a, h) {
   if (!a) return "Not set yet";
   if (a.same) return "Schedule stays the same";
   if (a.unsure) return "Not sure yet";
-  return `Off: ${a.days.map((k) => shortDate(new Date(`${k}T12:00:00`))).join(", ")}`;
+  return `Off: ${a.days.map((k) => shortDate(new Date(`${k}T12:00:00`))).join(", ")}${h ? `<br>${weekShift(h)}` : ""}`;
+}
+// "Thu's route on Wed 12/23, Fri's on Thu 12/24" for a holiday's week.
+function weekShift(h, picked = null) {
+  const plan = picked ? planWith(h.week[0], (d) => picked.has(dateKey(d))) : weekPlan(h.week[0]);
+  const moved = WORK_DAYS.filter((d) => !plan[d] || DAYS[plan[d].getDay()] !== d);
+  if (!moved.length) return "Route days stay the same.";
+  return moved.map((d, i) => (plan[d] ? `${DAY_NAMES[d]}${i ? "'s" : "'s route"} on ${shortDate(plan[d])}` : `${DAY_NAMES[d]}'s route: no day left`)).join(", ") + ".";
 }
 function renderHolidays() {
   const el = $("hol-list");
@@ -1846,7 +1908,7 @@ function renderHolidays() {
   el.innerHTML = list.map((h) => `<div class="hol" data-hol="${h.key}">
       <div><b>${esc(h.name)}</b> <span class="quiet">· ${shortDate(h.date)}${h.date.getDay() === 0 ? " (Sunday)" : ""}</span></div>
       ${holidayButtons(h, ans[h.key]?.days || [])}
-      <div class="quiet hol-status">${holidayStatus(ans[h.key])}
+      <div class="quiet hol-status">${holidayStatus(ans[h.key], h)}
         ${ans[h.key]?.same ? "" : ` · <button class="linkish" data-hsame="${h.key}">Schedule stays the same</button>`}</div>
     </div>`).join("");
   for (const b of el.querySelectorAll("[data-hday]")) b.onclick = () => {
@@ -1879,6 +1941,7 @@ function askHoliday() {
       <h3 id="pop-title" class="ed-title">${esc(h.name)} is ${shortDate(h.date)}</h3>
       <p class="quiet">Which days are you off that week? Tap them. (★ is the holiday.)</p>
       ${holidayButtons(h, [...picked])}
+      <p class="quiet">${picked.size ? weekShift(h, picked) : "&nbsp;"}</p>
       <div class="ed-actions">
         <button class="btn primary" id="pop-save" ${picked.size ? "" : "disabled"}>Save</button>
         <button class="btn" id="pop-same">Schedule stays the same</button>
@@ -1923,7 +1986,7 @@ function pullDate(route, town, s, date) {
   };
   for (let n = 1; n <= 14; n++) {
     const next = new Date(date); next.setDate(next.getDate() + n);
-    if (!isDayOff(next) && comesOn(DAYS[next.getDay()], next)) { next.setDate(next.getDate() - 1); return next; }
+    if (routeDaysOn(next).some((d) => comesOn(d, next))) { next.setDate(next.getDate() - 1); return next; }
   }
   return null;
 }
@@ -2115,6 +2178,7 @@ function showTab(name) {
   if (name === "routes") renderRoutesTab();
   if (name === "facts") renderFactsTab();
   if (name === "log") { renderLogTally(); renderTimesList(); }
+  if (name === "settings") renderHolidays();
   window.scrollTo(0, 0);
 }
 

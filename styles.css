@@ -31,6 +31,7 @@ select {
 .days { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .75rem; }
 .days .chip { flex: 1 0 auto; line-height: 1.2; padding: .4rem .6rem; border-radius: .8rem; }
 .days .chip small { display: block; font-size: .75rem; color: var(--quiet); }
+.days .chip.moved small { color: #e3b341; }
 .chip {
   font: inherit; font-size: .95rem; color: var(--text); background: var(--bg);
   border: 1px solid var(--border); border-radius: 2rem; padding: .35rem .85rem; cursor: pointer;
