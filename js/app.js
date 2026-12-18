@@ -1105,6 +1105,8 @@ function weekPoints(route) {
   return pts;
 }
 
+const stormOpen = new Set();     // days whose "See affected towns" list is open
+
 function renderHeadsUp(route, tripCold) {
   const box = $("heads-up");
   const parts = [];
@@ -1137,24 +1139,50 @@ function renderHeadsUp(route, tripCold) {
     && a.ugc.some((u) => zones.has(u)) && Date.parse(a.onset || 0) < Date.now() + 7 * 86400000);
   if (days.length || warns.length) {
     const dayName = (d) => d.toLocaleDateString([], { weekday: "long" });
+    const blow = rules.weather.blowing_snow_gust_mph;
+    const inch = (v) => (v < 0.1 ? "none" : v < 1 ? "under 1\"" : `${Math.round(v)}"`);
+    let sure = warns.length > 0;
     const lines = [
       ...[...new Map(warns.map((a) => [a.event, a])).values()].map((a) => `${esc(a.event)}${a.onset ? ` from ${dayName(new Date(a.onset))} ${t(Date.parse(a.onset))}` : ""}`),
       ...days.map((d) => {
+        // one row per town: the worst of the grids that sit near it
+        const byTown = new Map();
+        for (const g of d.grids) {
+          const p = pts.get(g.grid);
+          let name = p ? placeName({ ...p, mi: 0 }) : "";
+          if (!name || name.startsWith("mile")) name = "open road";
+          const c = byTown.get(name) || { name, snow: 0, ice: 0, gust: 0, gustSnow: 0, pop: 0, hit: false };
+          for (const f of ["snow", "ice", "gust", "gustSnow", "pop"]) c[f] = Math.max(c[f], g[f]);
+          c.hit = c.hit || g.hit;
+          byTown.set(name, c);
+        }
+        const list = [...byTown.values()].sort((a, b) => b.hit - a.hit || b.snow - a.snow || b.gust - a.gust);
+        const most = (f) => list.reduce((m, c) => (c[f] > m[f] ? c : m), list[0]);
+        const sn = most("snow"), ic = most("ice"), bl = most("gustSnow"), chance = Math.round(most("pop").pop);
+        const daysOut = Math.round((d.date - new Date(new Date().setHours(0, 0, 0, 0))) / 86400000);
+        if (chance >= 60 && daysOut <= 2) sure = true;
         const bits = [];
-        if (d.snow >= 0.5) bits.push(`up to ${Math.round(d.snow)}" of snow`);
-        if (d.ice >= rules.storm.ice_in) bits.push("ice");
-        if (d.blowing >= rules.weather.blowing_snow_gust_mph) bits.push(`gusts to ${Math.round(d.blowing)} mph, blowing snow`);
-        const p = pts.get(d.grid);
-        return `${dayName(d.date)}: ${bits.join(", ")}${p ? ` near ${esc(placeName({ ...p, mi: 0 }))}` : ""}`;
+        if (sn.snow >= 0.5) bits.push(`up to ${inch(sn.snow)} of snow near ${esc(sn.name)}`);
+        if (ic.ice >= rules.storm.ice_in) bits.push(`ice near ${esc(ic.name)}`);
+        if (bl.gustSnow >= blow) bits.push(`gusts to ${Math.round(bl.gustSnow)} mph with snow (blowing snow) near ${esc(bl.name)}`);
+        const rows = list.map((c) => `<tr${c.hit ? ' class="hit"' : ""}><td>${esc(c.name)}</td><td>${Math.round(c.pop)}%</td><td>${inch(c.snow)}${c.ice >= 0.05 ? ", ice" : ""}</td><td>${Math.round(c.gust)} mph</td></tr>`).join("");
+        return `<b>${dayName(d.date)}</b> (up to ${chance}% chance): ${bits.join("; ")}
+          <details class="storm-towns" data-day="${d.date.getTime()}"${stormOpen.has(d.date.getTime()) ? " open" : ""}><summary>See affected towns</summary>
+          <table><tr><th>Town</th><th>Chance</th><th>Snow</th><th>Gusts</th></tr>${rows}</table></details>`;
       }),
     ];
-    parts.push(`<div class="headsup red"><b>⚠ Storm coming this week on route ${esc(route.id)}</b>
+    parts.push(`<div class="headsup red"><b>⚠ ${sure ? "Storm coming" : "Possible storm"} this week on route ${esc(route.id)}</b>
       <ul>${lines.map((l) => `<li>${l}</li>`).join("")}</ul>
       <div>Stores sell out of bread ahead of storms: check orders for the day or two before.</div></div>`);
   }
   box.innerHTML = parts.join("");
   box.hidden = !parts.length;
   hookLogQuestion(box);
+  // keep a town list open when the weather redraws the box
+  box.querySelectorAll("details.storm-towns").forEach((el) => el.addEventListener("toggle", () => {
+    const k = +el.dataset.day;
+    if (el.open) stormOpen.add(k); else stormOpen.delete(k);
+  }));
 }
 
 // ---------- drive home ----------

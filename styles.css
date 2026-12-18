@@ -217,6 +217,11 @@ input[type="date"] { font: inherit; color: var(--text); background: var(--bg); b
 .headsup ul { margin: .3rem 0 .3rem 1.1rem; padding: 0; }
 .headsup div { margin-top: .25rem; }
 .headsup.red { background: #2a1416; border: 1px solid #7a3236; color: #f1d6d6; }
+.storm-towns { margin: .3rem 0 .4rem; }
+.storm-towns summary { cursor: pointer; color: #f7b6b6; text-decoration: underline; }
+.storm-towns table { width: 100%; border-collapse: collapse; margin-top: .3rem; font-size: .85rem; }
+.storm-towns th, .storm-towns td { text-align: left; padding: .15rem .3rem; border-bottom: 1px solid #4a2427; }
+.storm-towns tr.hit td { color: #fff; font-weight: 600; }
 .headsup.amber { background: #241e12; border: 1px solid #6b5626; color: #efe2c4; }
 .headsup.ask { background: var(--panel); border: 1px solid var(--accent); color: var(--text); }
 .headsup.ask .ed-actions { margin: .5rem 0 0; }

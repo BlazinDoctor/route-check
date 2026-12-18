@@ -318,10 +318,12 @@ export function alertKinds(event) {
 }
 
 // ---------- the week ahead ----------
-// For each day in the next 7, the worst winter weather across a set of grids:
-// snow total, ice, and blowing snow. Returns [{ date, snow, ice, blowing, grid }].
+// For each day in the next 7, the winter weather at every grid on the route:
+// snow total, ice, strongest gust, strongest gust while snowing, chance of
+// precipitation. A day is kept if any grid crosses a storm line.
+// Returns [{ date, grids: [{ grid, snow, ice, gust, gustSnow, pop, hit }] }].
 export function weekStorms(grids, keys, rules) {
-  const r = rules.storm;
+  const r = rules.storm, blow = rules.weather.blowing_snow_gust_mph;
   const days = new Map();
   const start = new Date(); start.setHours(0, 0, 0, 0);
   const end = start.getTime() + 7 * 86400000;           // today and the next 6 days
@@ -332,20 +334,19 @@ export function weekStorms(grids, keys, rules) {
     for (const h of g.hours) {
       if (h.t < Date.now() - 3600000 || h.t >= end) continue;
       const d = new Date(h.t); const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-      const p = per.get(key) || { date: new Date(d.getFullYear(), d.getMonth(), d.getDate()), snow: 0, ice: 0, gustSnow: 0 };
+      const p = per.get(key) || { date: new Date(d.getFullYear(), d.getMonth(), d.getDate()), grid: k, snow: 0, ice: 0, gust: 0, gustSnow: 0, pop: 0 };
       p.snow += h.snow || 0; p.ice += h.ice || 0;
+      p.gust = Math.max(p.gust, h.gust || 0);
+      p.pop = Math.max(p.pop, h.pop || 0);
       if ((h.snow || 0) > 0.05) p.gustSnow = Math.max(p.gustSnow, h.gust || 0);
       per.set(key, p);
     }
     for (const [key, p] of per) {
-      const cur = days.get(key) || { date: p.date, snow: 0, ice: 0, blowing: 0, grid: k };
-      if (p.snow > cur.snow) { cur.snow = p.snow; cur.grid = k; }
-      cur.ice = Math.max(cur.ice, p.ice);
-      cur.blowing = Math.max(cur.blowing, p.gustSnow);
-      days.set(key, cur);
+      p.hit = p.snow >= r.snow_in || p.ice >= r.ice_in || p.gustSnow >= blow;
+      const day = days.get(key) || { date: p.date, grids: [] };
+      day.grids.push(p);
+      days.set(key, day);
     }
   }
-  return [...days.values()]
-    .filter((d) => d.snow >= r.snow_in || d.ice >= r.ice_in || d.blowing >= rules.weather.blowing_snow_gust_mph)
-    .sort((a, b) => a.date - b.date);
+  return [...days.values()].filter((d) => d.grids.some((g) => g.hit)).sort((a, b) => a.date - b.date);
 }
