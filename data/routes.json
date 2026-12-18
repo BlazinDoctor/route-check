@@ -664,7 +664,7 @@
         "mon": ["grand-forks", "manvel", "grafton", "hoople", "cavalier", "hallock", "grand-forks"],
         "tue": ["grand-forks", "park-river", "edinburg", "mountain", "langdon", "walhalla", "grand-forks"],
         "thu": ["grand-forks", "grafton", "cavalier", "pembina", "hallock", "grand-forks"],
-        "fri": ["grand-forks", "grafton", "park-river", "grand-forks"]
+        "fri": ["grand-forks", "park-river", "grafton", "grand-forks"]
       },
       "stores": {
         "mon": [
@@ -704,9 +704,9 @@
         ],
         "fri": [
           ["grand-forks", "Walmart (north)"],
-          ["grafton", "Family Dollar"],
+          ["park-river", "Jim's SuperValu"],
           ["park-river", "Dollar General"],
-          ["park-river", "Jim's SuperValu"]
+          ["grafton", "Family Dollar"]
         ]
       }
     },
