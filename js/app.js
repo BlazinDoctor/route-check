@@ -132,7 +132,7 @@ function renderDays() {
   $("days").innerHTML = days.map((d) => {
     const dt = nextDate(d);
     return `<button class="chip${d === day && !offDate ? " on" : ""}" data-day="${d}" aria-pressed="${d === day && !offDate}">` +
-      `${DAY_NAMES[d]}<small>${d === today ? "today" : `${dt.getMonth() + 1}/${dt.getDate()}`}</small></button>`;
+      `${DAY_NAMES[d]}<small>${d === today ? "today" : `${dt.getMonth() + 1}/${dt.getDate()}`}${isDayOff(dt) ? " off" : ""}</small></button>`;
   }).join("") +
     extra.map((r) => {
       const on = r.date === offDate, dt = new Date(`${r.date}T12:00:00`);
@@ -1581,7 +1581,7 @@ function wholeDayLinks(route) {
 // The next-stop bar: prev, GO, next, shop. GO opens the current stop and the ones
 // after it, so the stop named here is always the first one in Google. The place in
 // the list is kept for the day, so closing the app or a shop run doesn't lose it.
-function renderRun(route) {
+function renderRun(route, force = false) {
   const box = $("run");
   if (!box) return;
   const n = dayRun.length;
@@ -1593,9 +1593,19 @@ function renderRun(route) {
   const shop = home.length ? mapsRun(home) : "";
   const s = dayRun[i], then = dayRun[i + 1];
   const go = s ? mapsRun([...dayRun, ...home].slice(i, i + MAPS_MAX_STOPS)) : shop;
+  // a note being typed isn't wiped by a background refresh (new road data, weather);
+  // switching route, day or stop closes it
+  if (noteOpen && !force && $("run-note-text") && s?.key === noteOpen && box.dataset.run === key) return;
+  if (!force && (s?.key !== noteOpen || box.dataset.run !== key)) noteOpen = null;
+  box.dataset.run = key;
   box.innerHTML = `
     <div class="run-name">${s ? esc(s.name).replace(/(\([^)]*\))$/, "<small>$1</small>") : "All stops done"}</div>
     <div class="run-pull">${s?.pull || "&nbsp;"}</div>
+    ${s && noteOpen === s.key ? `<div class="run-note-ed">
+      <textarea id="run-note-text" rows="2" maxlength="${NOTE_MAX}" aria-label="Note for ${esc(s.name)}">${esc(storeNote(s.key))}</textarea>
+      <div class="ed-actions"><button class="btn small" id="run-note-save">Save</button><button class="btn small" id="run-note-cancel">Cancel</button>
+      <span class="quiet" id="run-note-left"></span></div></div>`
+    : `<button class="run-note${s && storeNote(s.key) ? "" : " empty"}" id="run-note" ${s ? "" : "disabled"}>${s ? (storeNote(s.key) ? esc(storeNote(s.key)) : `＋ Note for ${esc(s.name)}`) : "&nbsp;"}</button>`}
     <div class="quiet run-sub">${s ? `Stop ${i + 1} of ${n} · ${esc(s.town)}${then ? ` · then ${esc(then.name)}` : " · last one"}` : shop ? "GO takes you back to the shop" : ""}</div>
     <div class="run-btns">
       <button class="btn" id="run-prev" aria-label="Previous stop" ${i === 0 ? "disabled" : ""}>‹</button>
@@ -1607,10 +1617,97 @@ function renderRun(route) {
     const all = Object.fromEntries(Object.entries(loadObj("run")).filter(([, v]) => v.date === today));
     all[key] = { date: today, i: to };
     saveObj("run", all);
-    renderRun(route);
+    renderRun(route, true);
   };
-  $("run-prev").onclick = () => move(i - 1);
-  $("run-next").onclick = () => move(i + 1);
+  $("run-prev").onclick = () => { noteOpen = null; move(i - 1); };
+  $("run-next").onclick = () => { noteOpen = null; move(i + 1); };
+  if ($("run-note")) $("run-note").onclick = () => { noteOpen = s.key; renderRun(route, true); $("run-note-text").focus(); };
+  if ($("run-note-text")) {
+    const t = $("run-note-text"), left = () => { $("run-note-left").textContent = `${NOTE_MAX - t.value.length} left`; };
+    left(); t.oninput = left;
+    $("run-note-save").onclick = () => { setStoreNote(s.key, t.value); noteOpen = null; renderRun(route, true); };
+    $("run-note-cancel").onclick = () => { noteOpen = null; renderRun(route, true); };
+  }
+}
+
+// One note per store ("storeNotes": { "town|store": "back door, key with truck keys" }),
+// shown in the GO bar. Kept short (2 lines) so the bar is always the same size.
+// Saved only on this phone (and in its backup file), never on the website.
+const NOTE_MAX = 70;
+let noteOpen = null;   // store key whose note is being typed
+const storeNote = (k) => loadObj("storeNotes")[k] || "";
+function setStoreNote(k, text) {
+  const all = loadObj("storeNotes"), t = text.replace(/\s+/g, " ").trim().slice(0, NOTE_MAX);
+  if (t) all[k] = t; else delete all[k];
+  saveObj("storeNotes", all);
+}
+
+// Setting: when the app is opened (or switched back to) parked at one of the
+// day's later stops, the GO bar jumps to that stop. Only for today's run, only
+// forward, and only when the phone knows where it is to within a few hundred feet.
+const AT_STOP_MI = 0.2;
+function jumpToWhereIAm() {
+  if (store("autoStop") !== "1" || tab !== "roads" || offDate || noteOpen || !navigator.geolocation) return;
+  const route = routes.find((r) => r.id === $("route").value);
+  if (!route || dateKey(nextDate(day)) !== dateKey(new Date()) || !dayRun.length) return;
+  const key = `${route.id}|${day}`, today = dateKey(new Date()), forDay = day;
+  navigator.geolocation.getCurrentPosition((p) => {
+    if (p.coords.accuracy > 300 || day !== forDay || $("route").value !== route.id) return;
+    const me = [p.coords.longitude, p.coords.latitude];
+    const saved = loadObj("run")[key];
+    const i = saved?.date === today ? saved.i : 0;
+    let best = null;
+    dayRun.forEach((x, j) => {
+      if (j <= i || !x.pin) return;
+      const d = miles(me, x.pin);
+      if (d <= AT_STOP_MI && (!best || d < best.d)) best = { j, d };
+    });
+    if (!best) return;
+    const all = Object.fromEntries(Object.entries(loadObj("run")).filter(([, v]) => v.date === today));
+    all[key] = { date: today, i: best.j };
+    saveObj("run", all);
+    renderRun(route, true);
+  }, () => {}, { enableHighAccuracy: true, maximumAge: 60000, timeout: 15000 });
+}
+
+// Days off ("daysOff": ["2026-12-25", ...]): paid holidays and the like, typed in
+// each year since they move around. Pull dates skip them, and the day's button says "off".
+const daysOffList = () => { try { return JSON.parse(store("daysOff") || "[]"); } catch { return []; } };
+const isDayOff = (d) => daysOffList().includes(dateKey(d));
+function setupSettingsExtras() {
+  const auto = $("auto-stop");
+  auto.checked = auto.defaultChecked = store("autoStop") === "1";
+  auto.onchange = () => {
+    auto.defaultChecked = auto.checked;
+    store("autoStop", auto.checked ? "1" : "0");
+    // asks the phone for location permission right away, while the driver is looking
+    if (auto.checked && navigator.geolocation) navigator.geolocation.getCurrentPosition(() => {}, (e) => {
+      if (e.code === 1) { $("auto-stop-msg").textContent = "Location is blocked for this site, so this can't work. Allow location for it in the phone's settings."; }
+    });
+  };
+  renderDaysOff();
+}
+function renderDaysOff() {
+  const list = daysOffList().sort(), today = dateKey(new Date());
+  const md = (k) => { const d = new Date(`${k}T12:00:00`); return `${DAY_NAMES[DAYS[d.getDay()]]} ${d.getMonth() + 1}/${d.getDate()}/${String(d.getFullYear()).slice(2)}`; };
+  $("off-list").innerHTML = list.length
+    ? list.map((k) => `<li${k < today ? ' class="quiet"' : ""}>${md(k)} <button class="linkish" data-off="${k}" aria-label="Remove ${md(k)}">✕</button></li>`).join("")
+    : `<li class="quiet">None yet.</li>`;
+  for (const b of $("off-list").querySelectorAll("[data-off]")) b.onclick = () => {
+    store("daysOff", JSON.stringify(daysOffList().filter((x) => x !== b.dataset.off)));
+    renderDaysOff(); renderDays(); render();
+  };
+  $("off-add").onclick = () => {
+    const v = $("off-date").value;
+    if (!v) return;
+    const all = daysOffList();
+    if (!all.includes(v)) all.push(v);
+    // last year's days off drop off on their own
+    const cut = new Date(); cut.setDate(cut.getDate() - 60);
+    store("daysOff", JSON.stringify(all.filter((x) => x >= dateKey(cut))));
+    $("off-date").value = "";
+    renderDaysOff(); renderDays(); render();
+  };
 }
 
 // Pull date: the day before this route next comes back to the store, so what's
@@ -1627,7 +1724,7 @@ function pullDate(route, town, s, date) {
   };
   for (let n = 1; n <= 14; n++) {
     const next = new Date(date); next.setDate(next.getDate() + n);
-    if (comesOn(DAYS[next.getDay()], next)) { next.setDate(next.getDate() - 1); return next; }
+    if (!isDayOff(next) && comesOn(DAYS[next.getDay()], next)) { next.setDate(next.getDate() - 1); return next; }
   }
   return null;
 }
@@ -1648,7 +1745,10 @@ function stopsLine(label, stores, town) {
     return `${s.name}, ${town.name}, ${town.state || "ND"}`;
   };
   const route = routes.find((r) => r.id === $("route").value), date = pickedDate();
-  dayRun.push(...stores.map((s) => ({ name: s.name, town: town.name, at: where(s), pull: pullText(pullDate(route, town, s, date)) })));
+  dayRun.push(...stores.map((s) => {
+    const k = `${town.id}|${s.known || s.name}`, spot = storeSpots[k];
+    return { name: s.name, town: town.name, at: where(s), pull: pullText(pullDate(route, town, s, date)), key: k, pin: spot ? [spot.lon, spot.lat] : null };
+  }));
   const go = (s) => `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(where(s))}`;
   const list = `<ul class="store-list">${stores.map((s) => `<li><a class="store-go" href="${go(s)}" target="_blank" rel="noopener">${esc(s.name)} <span aria-hidden="true">↗</span></a>${s.note ? `<div class="store-note">${esc(s.note)}</div>` : ""}</li>`).join("")}</ul>`;
   // one store: nothing to fold up
@@ -1752,7 +1852,7 @@ function renderFreshness() {
 
 // ---------- backup ----------
 // Everything the driver sets up on the phone, in one file he can keep and restore.
-const BACKUP_KEYS = ["edits", "once", "sheets", "myRoutes", "built-legs", "route", "home", "roadlog", "useLoc", "times", "runs", "wxrec", "notes", "showStops"];
+const BACKUP_KEYS = ["edits", "once", "sheets", "myRoutes", "built-legs", "route", "home", "roadlog", "useLoc", "times", "runs", "wxrec", "notes", "showStops", "storeNotes", "autoStop", "daysOff"];
 
 function setupBackup() {
   const msg = (t) => { $("backup-msg").textContent = t; };
@@ -1958,6 +2058,7 @@ async function start() {
   await loadRoads();
   setupViewer();
   setupBackup();
+  setupSettingsExtras();
   renderHomePicker();
   renderLogTally();
   renderTimesList();
@@ -1966,12 +2067,14 @@ async function start() {
   setupTabs();
   resumeAfterUpdate();
   checkForNews(true);
+  jumpToWhereIAm();
   // soft updates: new road data, fresh weather, and a note when a newer app is live
   setInterval(checkForNews, 60000);
   setInterval(refreshWeather, 15 * 60000);
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return;
     checkForNews(true);
+    jumpToWhereIAm();
     if (Date.now() - lastWeather > 15 * 60000) refreshWeather();
   });
 }
@@ -2002,7 +2105,7 @@ async function checkForNews(back = false) {
 
 // Something the driver is in the middle of that a reload would lose.
 function halfDone() {
-  if (unsaved() || sheetEditing) return true;
+  if (unsaved() || sheetEditing || noteOpen) return true;
   const a = document.activeElement;
   if (a && (a.tagName === "TEXTAREA" || (a.tagName === "INPUT" && !/^(button|submit|checkbox|radio|file)$/.test(a.type)))) return true;
   return [...document.querySelectorAll("textarea, input")].some((x) =>

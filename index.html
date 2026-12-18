@@ -73,6 +73,22 @@
   </section>
 
   <section class="panel tab-off" data-tab="settings">
+    <h3 class="ed-title">📍 Jump to the stop I'm at</h3>
+    <label class="check"><input type="checkbox" id="auto-stop"> Move the GO bar to the stop I'm parked at</label>
+    <p class="quiet">When you open the app (or come back to it from Google Maps) parked at one of today's later stops,
+      the GO bar jumps to that stop, so its pull date and note are right there. It only moves forward. Uses your location.</p>
+    <p class="quiet" id="auto-stop-msg"></p>
+  </section>
+
+  <section class="panel tab-off" data-tab="settings">
+    <h3 class="ed-title">🗓 Days off</h3>
+    <p class="quiet">Holidays and other days with no deliveries. They change every year, so add them when you get the schedule.
+      Pull dates skip them, and that day's button says “off”.</p>
+    <ul id="off-list" class="off-list"></ul>
+    <div class="ed-actions"><input type="date" id="off-date" aria-label="Day off"><button class="btn" id="off-add">Add day off</button></div>
+  </section>
+
+  <section class="panel tab-off" data-tab="settings">
     <h3 class="ed-title">Backup</h3>
     <p class="quiet">Your stop edits, notes, added routes and route sheets are saved only in this phone's browser.
       Save a backup file now and then (and before switching phones); restore it to get everything back.</p>
