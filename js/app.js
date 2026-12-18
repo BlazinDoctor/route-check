@@ -2401,6 +2401,7 @@ async function checkForNews(back = false) {
 // Something the driver is in the middle of that a reload would lose.
 function halfDone() {
   if (unsaved() || sheetEditing || noteOpen || holidayPopOpen) return true;
+  if ($("viewer") && !$("viewer").hidden) return true;    // looking at a camera
   const a = document.activeElement;
   if (a && (a.tagName === "TEXTAREA" || (a.tagName === "INPUT" && !/^(button|submit|checkbox|radio|file)$/.test(a.type)))) return true;
   return [...document.querySelectorAll("textarea, input")].some((x) =>
