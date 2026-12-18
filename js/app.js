@@ -1093,15 +1093,18 @@ function renderTimesList() {
 // ---------- heads-up boxes (cold, storm this week) ----------
 
 // Every NWS grid point the route touches on any of its days, plus the hub.
+// The weather grid of each town the route stops in (and the hub), for the
+// storm-this-week box. Only real stop towns, not every town the road passes.
 function weekPoints(route) {
   const pts = new Map();
-  const add = (p) => { if (p) pts.set(`${p.office}/${p.x},${p.y}`, p); };
-  add(townPoint(towns[route.hub]));
-  for (const d of WORK_DAYS) {
-    const stops = currentStops(route, d).stops;
-    const trip = stops.length ? [route.hub, ...stops, route.hub] : [route.hub];
-    for (let i = 1; i < trip.length; i++) { const f = findLeg(trip[i - 1], trip[i]); if (f) f.leg.points.forEach(add); }
-  }
+  const add = (id) => {
+    const t = towns[id]; if (!t) return;
+    const p = townPoint(t); if (!p || !p.office) return;
+    const k = `${p.office}/${p.x},${p.y}`;
+    if (!pts.has(k)) pts.set(k, { ...p, town: t.name });
+  };
+  add(route.hub);
+  for (const d of WORK_DAYS) currentStops(route, d).stops.forEach(add);
   return pts;
 }
 
@@ -1149,7 +1152,7 @@ function renderHeadsUp(route, tripCold) {
         const byTown = new Map();
         for (const g of d.grids) {
           const p = pts.get(g.grid);
-          let name = p ? placeName({ ...p, mi: 0 }) : "";
+          let name = p ? p.town || placeName({ ...p, mi: 0 }) : "";
           if (!name || name.startsWith("mile")) name = "open road";
           const c = byTown.get(name) || { name, snow: 0, ice: 0, gust: 0, gustSnow: 0, pop: 0, hit: false };
           for (const f of ["snow", "ice", "gust", "gustSnow", "pop"]) c[f] = Math.max(c[f], g[f]);
