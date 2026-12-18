@@ -97,7 +97,8 @@ ol.stops li {
   background: var(--bg);
 }
 ol.stops li.fixed { background: none; border-style: dashed; color: var(--quiet); }
-.stop-name { flex: 1; }
+.stop-name { flex: 1; min-width: 0; }
+.stop-name small { display: block; font-size: .8rem; color: var(--quiet); }
 .icon {
   font: inherit; width: 2.4rem; height: 2.4rem; color: var(--text); background: var(--panel);
   border: 1px solid var(--border); border-radius: .45rem; cursor: pointer;
@@ -187,8 +188,15 @@ input[type="text"] {
 .run-note-ed textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg);
   border: 1px solid var(--border); border-radius: .5rem; padding: .4rem .5rem; resize: none; }
 .run-note-ed .ed-actions { align-items: center; margin: .3rem 0 .2rem; }
-.off-list { list-style: none; padding: 0; margin: .3rem 0 .5rem; }
-.off-list li { padding: .15rem 0; }
+.hol { padding: .5rem 0; border-top: 1px solid var(--border); }
+.hol:first-child { border-top: 0; }
+.hol-days { display: flex; gap: .3rem; margin: .4rem 0 .3rem; }
+.hol-day { flex: 1 1 0; min-width: 0; padding: .1rem .1rem .35rem; border-radius: .7rem; line-height: 1.15; text-align: center; }
+.hol-day small { display: block; font-size: .72rem; color: var(--quiet); }
+.hol-star { display: block; height: 1em; font-size: .75rem; color: #e3b341; }
+.hol-status { font-size: .85rem; }
+.pop-bg { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, .6); display: flex; align-items: center; justify-content: center; padding: 1rem; }
+.pop { background: var(--panel); border: 1px solid var(--border); border-radius: .8rem; padding: 1rem; width: 100%; max-width: 26rem; }
 .check { display: flex; gap: .5rem; align-items: center; }
 input[type="date"] { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: .5rem; padding: .45rem .5rem; color-scheme: dark; }
 .cam-ph.off { font-size: .8rem; color: var(--quiet); }

@@ -316,22 +316,87 @@ function openStores(stores, date) {
 function routeStoresFor(route, d) {
   const list = route.stores?.[d];
   if (!list?.length) return null;
+  return listToTowns(list.map(([t, n, when]) => ({ t, n, when })), route.hub);
+}
+
+// ---------- the day as a list of stops ----------
+// A day's stops, one entry per store in driving order: { t: town id, n: store
+// name (null = a town with no store listed), k: the pin's name if different, note, when }.
+// Edits saved on the Routes tab are kept this way ("edits"/"once" with .list);
+// older town-only edits (plain arrays of towns) still work.
+
+// The list grouped by town, the way the Roads tab draws it.
+function listToTowns(list, hub) {
   const out = [];
   let left = false;
-  for (const [id, name, when] of list) {
-    if (id !== route.hub) left = true;
-    const key = id === route.hub && left ? "end" : id;
+  for (const e of list) {
+    if (e.t !== hub) left = true;
+    const key = e.t === hub && left ? "end" : e.t;
     let t = out.at(-1);
-    if (t?.key !== key) out.push((t = { id, key, visit: out.filter((x) => x.key === key).length + 1, stores: [] }));
-    t.stores.push({ name, when });
+    if (t?.key !== key) out.push((t = { id: e.t, key, visit: out.filter((x) => x.key === key).length + 1, stores: [] }));
+    if (e.n) t.stores.push({ name: e.n, when: e.when, known: e.k, note: e.note });
   }
   return out;
+}
+// The towns to drive to, in order (the hub left out), from a list.
+function stopsFromList(list, hub, date) {
+  const summer = inSummer(date);
+  const out = [];
+  for (const e of list) {
+    if (e.t === hub || (e.n && (summer ? isSchool(e.n) : e.when === "summer"))) continue;
+    if (out.at(-1) !== e.t) out.push(e.t);
+  }
+  return out;
+}
+// routes.json's list for the day, with any town on the trip that has no store listed put in its place.
+function baseList(route, d) {
+  const list = (route.stores?.[d] || []).map(([t, n, when]) => ({ t, n, when }));
+  const trip = originalStops(route, d);
+  trip.forEach((t, i) => {
+    if (list.some((x) => x.t === t)) return;
+    let at = -1;
+    for (let j = i - 1; j >= 0 && at < 0; j--) { const p = list.map((x) => x.t).lastIndexOf(trip[j]); if (p >= 0) at = p + 1; }
+    if (at < 0) { at = 0; while (at < list.length && list[at].t === route.hub) at++; }
+    list.splice(at, 0, { t, n: null });
+  });
+  return list;
+}
+function sheetList(towns) {
+  return towns.flatMap((t) => (t.stores.length ? t.stores.map((x) => ({ t: t.id, n: x.name, k: x.known, note: x.note, when: x.when })) : [{ t: t.id, n: null }]));
+}
+// What the day is right now, as a list (for the editor).
+function currentList(route, d) {
+  const cur = currentStops(route, d);
+  if (cur.list) return cur.list;
+  const sd = sheetFor(route, d)?.days[d];
+  if (cur.from === "sheet") return sheetList(sd.towns);
+  const base = baseList(route, d);
+  if (cur.from === "routes" || cur.from === "none") return base;
+  // an older town-only edit: each town with its usual stores
+  const start = [], end = [];
+  let left = false;
+  for (const e of base) { if (e.t !== route.hub) left = true; else (left ? end : start).push(e); }
+  return [...start, ...cur.stops.flatMap((t) => { const st = base.filter((e) => e.t === t); return st.length ? st : [{ t, n: null }]; }), ...end];
+}
+// The day's towns with their stores, for drawing and for pull dates. `date` is the day being
+// looked at (a "just this once" change only counts on its own date).
+function townsForDay(route, d, date = nextDate(d)) {
+  const k = `${route.id}|${d}`;
+  const once = loadObj("once")[k];
+  if (once?.list && once.date === dateKey(date)) return listToTowns(once.list, route.hub);
+  const sd = sheetFor(route, d)?.days[d];
+  if (sd?.towns.length) return sd.towns;
+  const edit = loadObj("edits")[k];
+  if (edit?.list) return listToTowns(edit.list, route.hub);
+  return routeStoresFor(route, d) || [];
 }
 
 function currentStops(route, d) {
   const k = `${route.id}|${d}`;
   const once = loadObj("once")[k];
-  if (once && once.date === dateKey(nextDate(d))) return { stops: once.stops, from: "once", date: once.date };
+  if (once && once.date === dateKey(nextDate(d))) return once.list
+    ? { stops: stopsFromList(once.list, route.hub, nextDate(d)), list: once.list, from: "once", date: once.date }
+    : { stops: once.stops, from: "once", date: once.date };
   const sheet = sheetFor(route, d);
   if (sheet?.days[d]?.towns.length) {
     const date = nextDate(d);
@@ -340,6 +405,7 @@ function currentStops(route, d) {
     return { stops: towns.map((t) => t.id).filter((id) => id !== route.hub), from: "sheet", keep: sheet.keep };
   }
   const edit = loadObj("edits")[k];
+  if (edit?.list) return { stops: stopsFromList(edit.list, route.hub, nextDate(d)), list: edit.list, from: "edit" };
   if (edit) return { stops: edit, from: "edit" };
   // same here: a town whose only listed stop is a school is skipped in summer
   const listed = routeStoresFor(route, d) || [];
@@ -547,7 +613,7 @@ function renderPage() {
   const sd = sheet?.days[day];
   const summer = inSummer(pickedDate());
   // a sheet that only has notes for the day leaves the day's own stores alone
-  const dayTowns = sd?.towns.length ? sd.towns : routeStoresFor(route, day) || [];
+  const dayTowns = townsForDay(route, day, pickedDate());
   // visit: which time through the town this is; the last time also gets anything left over
   const storesAt = (id, end = false, visit = 1, last = true) => openStores(
     dayTowns.filter((t) => (end ? t.key === "end" : t.id === id && t.key !== "end" &&
@@ -1359,52 +1425,57 @@ function openSheet(isNew = false) {
 // "notes": { "3166|mon": "Back door after 6" }, on this phone only
 const noteFor = (key) => loadObj("notes")[key] || "";
 
+const listSig = (l) => JSON.stringify(l.map((e) => [e.t, e.n || null]));
+const sameList = (a, b) => listSig(a) === listSig(b);
+const cloneList = (l) => l.map((e) => ({ ...e }));
 function unsaved() {
   if (!editing) return false;
   const [id, d] = editing.key.split("|");
   const route = routes.find((r) => r.id === id);
-  return !!route && (JSON.stringify(editing.stops) !== JSON.stringify(currentStops(route, d).stops) || editing.note !== noteFor(editing.key));
+  return !!route && (!sameList(editing.list, currentList(route, d)) || editing.note !== noteFor(editing.key));
 }
 
 function renderRoutesTab(msg = "") {
   if (sheetEditing) return renderSheetEditor();
   const route = routes.find((r) => r.id === $("route").value);
   const k = `${route.id}|${day}`;
-  if (editing?.key !== k) editing = { key: k, stops: [...currentStops(route, day).stops], note: noteFor(k) };
+  if (editing?.key !== k) editing = { key: k, list: cloneList(currentList(route, day)), note: noteFor(k) };
   const hub = towns[route.hub];
   const d = nextDate(day);
   const when = dateKey(d) === dateKey(new Date()) ? "today" : `${DAY_NAMES[day]} ${d.getMonth() + 1}/${d.getDate()}`;
-  const s = editing.stops;
+  const s = editing.list;
   const cur = currentStops(route, day);
-  const changed = JSON.stringify(s) !== JSON.stringify(originalStops(route, day));
-  const pending = JSON.stringify(s) !== JSON.stringify(cur.stops);
-  // a saved route sheet decides the towns for its days, so "every week" is changed there
+  const changed = !sameList(s, baseList(route, day));
+  const pending = !sameList(s, currentList(route, day));
+  // a saved route sheet decides the stops for its days, so "every week" is changed there
   const bySheet = !!sheetFor(route, day)?.days[day]?.towns.length;
   const full = FULL_DAY[day];
+  const label = (e) => e.n ? esc(e.n) : esc(towns[e.t]?.name || e.t);
+  const sub = (e) => e.n ? esc(towns[e.t]?.name || e.t) : "town, no store listed";
 
   $("routes-tab").innerHTML = `
     ${msg ? `<div class="saved-msg" role="status">✓ ${esc(msg)}</div>` : ""}
     <section class="panel">
-      <h3 class="ed-title">Change a route's towns</h3>
+      <h3 class="ed-title">Change a route's stops</h3>
       <p class="quiet">Nothing changes until you tap a save button, and you can always put the original back. Changes are kept on this phone only.</p>
       <label class="field" for="r-route">1. Pick the route</label>
       <select id="r-route">${$("route").innerHTML}</select>
       <div class="field-label">2. Pick the day</div>
       <div class="days" role="group" aria-label="Day to change">${daysOf(route).map((x) => `<button class="chip${x === day ? " on" : ""}" data-rday="${x}" aria-pressed="${x === day}">${DAY_NAMES[x]}</button>`).join("")}</div>
-      <div class="field-label">3. Put the towns in driving order</div>
+      <div class="field-label">3. Put the stops in driving order</div>
       <ol class="stops">
         <li class="fixed"><span>Leave ${esc(hub.name)}</span></li>
-        ${s.length ? s.map((id, i) => `
+        ${s.length ? s.map((e, i) => `
           <li>
-            <span class="stop-name">${esc(towns[id].name)}</span>
-            <button class="icon" data-up="${i}" ${i === 0 ? "disabled" : ""} aria-label="Move ${esc(towns[id].name)} earlier">↑</button>
-            <button class="icon" data-down="${i}" ${i === s.length - 1 ? "disabled" : ""} aria-label="Move ${esc(towns[id].name)} later">↓</button>
-            <button class="icon remove" data-remove="${i}" aria-label="Remove ${esc(towns[id].name)}">✕</button>
-          </li>`).join("") : '<li class="fixed quiet"><span>No other towns: in town all day</span></li>'}
+            <span class="stop-name">${label(e)}<small>${sub(e)}</small></span>
+            <button class="icon" data-up="${i}" ${i === 0 ? "disabled" : ""} aria-label="Move ${label(e)} earlier">↑</button>
+            <button class="icon" data-down="${i}" ${i === s.length - 1 ? "disabled" : ""} aria-label="Move ${label(e)} later">↓</button>
+            <button class="icon remove" data-remove="${i}" aria-label="Remove ${label(e)}">✕</button>
+          </li>`).join("") : '<li class="fixed quiet"><span>No stops: in town all day</span></li>'}
         <li class="fixed"><span>Back to ${esc(hub.name)}</span></li>
       </ol>
-      <label class="field" for="add-town">Add a town</label>
-      <input id="add-town" type="search" placeholder="Type a town name" autocomplete="off" enterkeyhint="search">
+      <label class="field" for="add-town">Add a store or town</label>
+      <input id="add-town" type="search" placeholder="Type a store or town name" autocomplete="off" enterkeyhint="search">
       <div id="matches" class="matches"></div>
       <div class="field-label">4. Save it</div>
       ${bySheet ? `<p class="quiet">This route has a saved route sheet for ${full}. To change every ${full}, edit the route sheet below.</p>` : ""}
@@ -1413,7 +1484,7 @@ function renderRoutesTab(msg = "") {
         <button class="btn" id="save-once" ${pending ? "" : "disabled"}>Only ${when}</button>
       </div>
       ${pending ? '<p class="warn" id="not-saved">Not saved yet.</p>' : ""}
-      ${changed && !bySheet ? '<button class="linkish" id="reset">Put back the original towns</button>' : ""}
+      ${changed && !bySheet ? '<button class="linkish" id="reset">Put back the original stops</button>' : ""}
     </section>
 
     <section class="panel">
@@ -1450,39 +1521,53 @@ function renderRoutesTab(msg = "") {
     renderDays(); render(); redraw();
   };
   for (const b of box.querySelectorAll("[data-remove]")) b.onclick = () => { s.splice(+b.dataset.remove, 1); redraw(); };
-  for (const b of box.querySelectorAll("[data-up]")) b.onclick = () => { const i = +b.dataset.up; [s[i - 1], s[i]] = [s[i], s[i - 1]]; redraw(); };
-  for (const b of box.querySelectorAll("[data-down]")) b.onclick = () => { const i = +b.dataset.down; [s[i + 1], s[i]] = [s[i], s[i + 1]]; redraw(); };
+  // keep the screen where it was when a stop moves, so a long day (3166) isn't a scroll back each tap
+  const keep = (fn) => { const y = window.scrollY; fn(); redraw(); window.scrollTo(0, y); };
+  for (const b of box.querySelectorAll("[data-up]")) b.onclick = () => keep(() => { const i = +b.dataset.up; [s[i - 1], s[i]] = [s[i], s[i - 1]]; });
+  for (const b of box.querySelectorAll("[data-down]")) b.onclick = () => keep(() => { const i = +b.dataset.down; [s[i + 1], s[i]] = [s[i], s[i + 1]]; });
 
   const input = $("add-town");
   input.oninput = () => {
     const q = input.value.trim().toLowerCase();
     if (!q) { $("matches").innerHTML = ""; return; }
-    const list = Object.values(towns)
+    // stores with a pin (this route's towns first), then towns
+    const mine = new Set([route.hub, ...routeTownIds(route)]);
+    const words = q.split(/\s+/);
+    const stores = Object.keys(storeSpots).map((k) => { const [t, n] = [k.slice(0, k.indexOf("|")), k.slice(k.indexOf("|") + 1)]; return { t, n }; })
+      .filter((x) => towns[x.t] && words.every((w) => `${x.n} ${towns[x.t].name}`.toLowerCase().includes(w)))
+      .filter((x) => !s.some((e) => e.t === x.t && (e.k || e.n) === x.n))
+      .sort((a, b) => (mine.has(b.t) - mine.has(a.t)) || a.n.localeCompare(b.n))
+      .slice(0, 8);
+    const tl = Object.values(towns)
       .filter((t) => t.name.toLowerCase().includes(q) && t.id !== route.hub)
       .sort((a, b) => (b.name.toLowerCase().startsWith(q) - a.name.toLowerCase().startsWith(q))
                       || (b.known - a.known) || a.name.localeCompare(b.name))
-      .slice(0, 8);
-    $("matches").innerHTML = list.length
-      ? list.map((t) => `<button class="match" data-add="${t.id}">${esc(t.name)}${t.state !== "ND" ? `, ${t.state}` : ""}</button>`).join("")
-      : '<p class="quiet">No town by that name.</p>';
-    for (const b of $("matches").querySelectorAll("[data-add]")) b.onclick = () => { s.push(b.dataset.add); redraw(); $("add-town").focus(); };
+      .slice(0, 4);
+    $("matches").innerHTML = stores.length || tl.length
+      ? stores.map((x) => `<button class="match" data-st="${esc(x.t)}|${esc(x.n)}">${esc(x.n)} <span class="quiet">· ${esc(towns[x.t].name)}</span></button>`).join("")
+        + tl.map((t) => `<button class="match" data-add="${t.id}">${esc(t.name)}${t.state !== "ND" ? `, ${t.state}` : ""} <span class="quiet">· town only</span></button>`).join("")
+      : '<p class="quiet">No store or town by that name.</p>';
+    // a new stop goes right after the last stop in the same town, else at the end
+    const put = (e) => { const at = s.map((x) => x.t).lastIndexOf(e.t); s.splice(at >= 0 ? at + 1 : s.length, 0, e); redraw(); $("add-town").focus(); };
+    for (const b of $("matches").querySelectorAll("[data-add]")) b.onclick = () => put({ t: b.dataset.add, n: null });
+    for (const b of $("matches").querySelectorAll("[data-st]")) b.onclick = () => { const v = b.dataset.st, i = v.indexOf("|"); put({ t: v.slice(0, i), n: v.slice(i + 1) }); };
   };
 
   const done = (text) => { render(); renderRoutesTab(text); window.scrollTo(0, 0); };
   if ($("save-always")) $("save-always").onclick = () => {
     const edits = loadObj("edits");
-    if (changed) edits[k] = [...s]; else delete edits[k];
+    if (changed) edits[k] = { list: cloneList(s) }; else delete edits[k];
     saveObj("edits", edits);
     const once = loadObj("once"); delete once[k]; saveObj("once", once);
     done(`Saved for every ${full}. It's on the Roads tab now.`);
   };
   $("save-once").onclick = () => {
     const once = loadObj("once");
-    once[k] = { date: dateKey(d), stops: [...s] };
+    once[k] = { date: dateKey(d), list: cloneList(s) };
     saveObj("once", once);
     done(`Saved for ${when} only. It's on the Roads tab now.`);
   };
-  if ($("reset")) $("reset").onclick = () => { editing.stops = originalStops(route, day); redraw(); };
+  if ($("reset")) $("reset").onclick = () => { editing.list = baseList(route, day); redraw(); };
   $("note-text").oninput = (e) => { editing.note = e.target.value; };
   $("note-save").onclick = () => {
     const notes = loadObj("notes");
@@ -1671,10 +1756,145 @@ function jumpToWhereIAm() {
   }, () => {}, { enableHighAccuracy: true, maximumAge: 60000, timeout: 15000 });
 }
 
-// Days off ("daysOff": ["2026-12-25", ...]): paid holidays and the like, typed in
-// each year since they move around. Pull dates skip them, and the day's button says "off".
-const daysOffList = () => { try { return JSON.parse(store("daysOff") || "[]"); } catch { return []; } };
-const isDayOff = (d) => daysOffList().includes(dateKey(d));
+// ---------- paid holidays ----------
+// The paid holidays move around year to year (which days around Christmas are
+// off isn't a rule), so the driver picks the days off for each one, Mon-Sat of
+// its week (Sunday is always off). "holidays": { "2026-christmas": { days: ["2026-12-24", ...] }
+// or { same: true } (schedule stays the same) or { unsure: "2026-12-18" } (asked, didn't know yet) }.
+const HOLIDAYS = [
+  ["newyear", "New Year's Day", (y) => new Date(y, 0, 1)],
+  ["memorial", "Memorial Day", (y) => { const d = new Date(y, 4, 31); while (d.getDay() !== 1) d.setDate(d.getDate() - 1); return d; }],
+  ["july4", "Independence Day", (y) => new Date(y, 6, 4)],
+  ["labor", "Labor Day", (y) => { const d = new Date(y, 8, 1); while (d.getDay() !== 1) d.setDate(d.getDate() + 1); return d; }],
+  ["thanks", "Thanksgiving", (y) => { const d = new Date(y, 10, 1); while (d.getDay() !== 4) d.setDate(d.getDate() + 1); d.setDate(d.getDate() + 21); return d; }],
+  ["christmas", "Christmas Day", (y) => new Date(y, 11, 25)],
+];
+// Each holiday with the Mon-Sat week it falls in (a Sunday holiday: the week after, when it's observed).
+function holidayInfo(id, name, date) {
+  const mon = new Date(date); mon.setHours(12, 0, 0, 0);
+  if (mon.getDay() === 0) mon.setDate(mon.getDate() + 1); else mon.setDate(mon.getDate() - (mon.getDay() - 1));
+  const week = Array.from({ length: 6 }, (_, i) => { const d = new Date(mon); d.setDate(d.getDate() + i); return d; });
+  return { key: `${date.getFullYear()}-${id}`, name, date, week };
+}
+// Holidays from this week through the next `days` days, soonest first.
+function upcomingHolidays(days = 60) {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const until = new Date(today); until.setDate(until.getDate() + days);
+  const out = [];
+  for (const y of [today.getFullYear(), today.getFullYear() + 1])
+    for (const [id, name, f] of HOLIDAYS) {
+      const h = holidayInfo(id, name, f(y));
+      if (h.week[5] >= today && h.date <= until) out.push(h);
+    }
+  return out.sort((a, b) => a.date - b.date);
+}
+const holidayAnswers = () => loadObj("holidays");
+function setHoliday(key, ans) {
+  const all = holidayAnswers();
+  if (ans) all[key] = ans; else delete all[key];
+  // answers more than a year old drop off
+  const cut = `${new Date().getFullYear() - 1}`;
+  for (const k of Object.keys(all)) if (k.slice(0, 4) < cut) delete all[k];
+  saveObj("holidays", all);
+}
+function isDayOff(d) {
+  const k = dateKey(d);
+  return Object.values(holidayAnswers()).some((a) => a.days?.includes(k));
+}
+// Days off typed in the earlier way (a plain list of dates) move into their holiday's week.
+function moveOldDaysOff() {
+  let old;
+  try { old = JSON.parse(store("daysOff") || "null"); } catch { old = null; }
+  if (!Array.isArray(old)) return;
+  for (const k of old) {
+    const d = new Date(`${k}T12:00:00`);
+    for (const [id, name, f] of HOLIDAYS) for (const y of [d.getFullYear(), d.getFullYear() + 1]) {
+      const h = holidayInfo(id, name, f(y));
+      if (h.week.some((w) => dateKey(w) === k)) {
+        const a = holidayAnswers()[h.key];
+        setHoliday(h.key, { days: [...new Set([...(a?.days || []), k])].sort() });
+      }
+    }
+  }
+  try { localStorage.removeItem("daysOff"); } catch { /* ignore */ }
+}
+const shortDate = (d) => `${DAY_NAMES[DAYS[d.getDay()]]} ${d.getMonth() + 1}/${d.getDate()}`;
+// The six Mon-Sat buttons for one holiday; the holiday's own day has a ★ over it.
+function holidayButtons(h, picked) {
+  const star = dateKey(h.date.getDay() === 0 ? h.week[0] : h.date);
+  return `<div class="hol-days" role="group" aria-label="Days off for ${esc(h.name)}">${h.week.map((d) => {
+    const k = dateKey(d), on = picked.includes(k);
+    return `<button class="chip hol-day${on ? " on" : ""}" data-hday="${k}" aria-pressed="${on}"${k === star ? ` aria-label="${DAY_NAMES[DAYS[d.getDay()]]}, the holiday"` : ""}>` +
+      `<span class="hol-star">${k === star ? "★" : ""}</span>${DAY_NAMES[DAYS[d.getDay()]]}<small>${d.getMonth() + 1}/${d.getDate()}</small></button>`;
+  }).join("")}</div>`;
+}
+function holidayStatus(a) {
+  if (!a) return "Not set yet";
+  if (a.same) return "Schedule stays the same";
+  if (a.unsure) return "Not sure yet";
+  return `Off: ${a.days.map((k) => shortDate(new Date(`${k}T12:00:00`))).join(", ")}`;
+}
+function renderHolidays() {
+  const el = $("hol-list");
+  if (!el) return;
+  const list = upcomingHolidays(), ans = holidayAnswers();
+  if (!list.length) {
+    const next = upcomingHolidays(400)[0];
+    el.innerHTML = `<p class="quiet">No paid holidays in the next 60 days.${next ? ` Next: ${esc(next.name)}, ${shortDate(next.date)}.` : ""}</p>`;
+    return;
+  }
+  el.innerHTML = list.map((h) => `<div class="hol" data-hol="${h.key}">
+      <div><b>${esc(h.name)}</b> <span class="quiet">· ${shortDate(h.date)}${h.date.getDay() === 0 ? " (Sunday)" : ""}</span></div>
+      ${holidayButtons(h, ans[h.key]?.days || [])}
+      <div class="quiet hol-status">${holidayStatus(ans[h.key])}
+        ${ans[h.key]?.same ? "" : ` · <button class="linkish" data-hsame="${h.key}">Schedule stays the same</button>`}</div>
+    </div>`).join("");
+  for (const b of el.querySelectorAll("[data-hday]")) b.onclick = () => {
+    const key = b.closest("[data-hol]").dataset.hol, a = holidayAnswers()[key];
+    const days = new Set(a?.days || []);
+    days.has(b.dataset.hday) ? days.delete(b.dataset.hday) : days.add(b.dataset.hday);
+    setHoliday(key, days.size ? { days: [...days].sort() } : null);
+    renderHolidays(); renderDays(); render();
+  };
+  for (const b of el.querySelectorAll("[data-hsame]")) b.onclick = () => { setHoliday(b.dataset.hsame, { same: true }); renderHolidays(); renderDays(); render(); };
+}
+// The week before a holiday, if its days off aren't filled in, a window asks once a day.
+let holidayPopOpen = false;
+function askHoliday() {
+  if (holidayPopOpen || halfDone()) return;
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const ans = holidayAnswers();
+  const h = upcomingHolidays(8).find((x) => {
+    const from = new Date(x.date); from.setDate(from.getDate() - 7);
+    const a = ans[x.key];
+    return from <= today && (!a || (a.unsure && a.unsure < dateKey(today)));
+  });
+  if (!h) return;
+  holidayPopOpen = true;
+  const picked = new Set();
+  const pop = document.createElement("div");
+  pop.className = "pop-bg";
+  const draw = () => {
+    pop.innerHTML = `<div class="pop" role="dialog" aria-modal="true" aria-labelledby="pop-title">
+      <h3 id="pop-title" class="ed-title">${esc(h.name)} is ${shortDate(h.date)}</h3>
+      <p class="quiet">Which days are you off that week? Tap them. (★ is the holiday.)</p>
+      ${holidayButtons(h, [...picked])}
+      <div class="ed-actions">
+        <button class="btn primary" id="pop-save" ${picked.size ? "" : "disabled"}>Save</button>
+        <button class="btn" id="pop-same">Schedule stays the same</button>
+        <button class="btn" id="pop-later">I don't know yet</button>
+      </div>
+      <p class="quiet">You can change it later in Settings.</p></div>`;
+    for (const b of pop.querySelectorAll("[data-hday]")) b.onclick = () => { picked.has(b.dataset.hday) ? picked.delete(b.dataset.hday) : picked.add(b.dataset.hday); draw(); };
+    const close = (ans) => { setHoliday(h.key, ans); pop.remove(); holidayPopOpen = false; renderHolidays(); renderDays(); render(); };
+    pop.querySelector("#pop-save").onclick = () => close({ days: [...picked].sort() });
+    pop.querySelector("#pop-same").onclick = () => close({ same: true });
+    pop.querySelector("#pop-later").onclick = () => close({ unsure: dateKey(new Date()) });
+  };
+  draw();
+  document.body.appendChild(pop);
+}
+
 function setupSettingsExtras() {
   const auto = $("auto-stop");
   auto.checked = auto.defaultChecked = store("autoStop") === "1";
@@ -1686,29 +1906,8 @@ function setupSettingsExtras() {
       if (e.code === 1) { $("auto-stop-msg").textContent = "Location is blocked for this site, so this can't work. Allow location for it in the phone's settings."; }
     });
   };
-  renderDaysOff();
-}
-function renderDaysOff() {
-  const list = daysOffList().sort(), today = dateKey(new Date());
-  const md = (k) => { const d = new Date(`${k}T12:00:00`); return `${DAY_NAMES[DAYS[d.getDay()]]} ${d.getMonth() + 1}/${d.getDate()}/${String(d.getFullYear()).slice(2)}`; };
-  $("off-list").innerHTML = list.length
-    ? list.map((k) => `<li${k < today ? ' class="quiet"' : ""}>${md(k)} <button class="linkish" data-off="${k}" aria-label="Remove ${md(k)}">✕</button></li>`).join("")
-    : `<li class="quiet">None yet.</li>`;
-  for (const b of $("off-list").querySelectorAll("[data-off]")) b.onclick = () => {
-    store("daysOff", JSON.stringify(daysOffList().filter((x) => x !== b.dataset.off)));
-    renderDaysOff(); renderDays(); render();
-  };
-  $("off-add").onclick = () => {
-    const v = $("off-date").value;
-    if (!v) return;
-    const all = daysOffList();
-    if (!all.includes(v)) all.push(v);
-    // last year's days off drop off on their own
-    const cut = new Date(); cut.setDate(cut.getDate() - 60);
-    store("daysOff", JSON.stringify(all.filter((x) => x >= dateKey(cut))));
-    $("off-date").value = "";
-    renderDaysOff(); renderDays(); render();
-  };
+  moveOldDaysOff();
+  renderHolidays();
 }
 
 // Pull date: the day before this route next comes back to the store, so what's
@@ -1719,8 +1918,7 @@ function pullDate(route, town, s, date) {
   const key = (t, x) => `${t}|${x.known || x.name}`;
   const me = key(town.id, s);
   const comesOn = (d, when) => {
-    const sd = sheetFor(route, d)?.days[d];
-    const list = sd?.towns.length ? sd.towns : routeStoresFor(route, d) || [];
+    const list = townsForDay(route, d, when);
     return list.some((t) => openStores(t.stores, when).some((x) => key(t.id, x) === me));
   };
   for (let n = 1; n <= 14; n++) {
@@ -1853,7 +2051,7 @@ function renderFreshness() {
 
 // ---------- backup ----------
 // Everything the driver sets up on the phone, in one file he can keep and restore.
-const BACKUP_KEYS = ["edits", "once", "sheets", "myRoutes", "built-legs", "route", "home", "roadlog", "useLoc", "times", "runs", "wxrec", "notes", "showStops", "storeNotes", "autoStop", "daysOff"];
+const BACKUP_KEYS = ["edits", "once", "sheets", "myRoutes", "built-legs", "route", "home", "roadlog", "useLoc", "times", "runs", "wxrec", "notes", "showStops", "storeNotes", "autoStop", "holidays"];
 
 function setupBackup() {
   const msg = (t) => { $("backup-msg").textContent = t; };
@@ -1922,9 +2120,7 @@ function showTab(name) {
 
 // The stores for a route's day: its route sheet if there is one, else routes.json.
 function storesForFacts(route, d) {
-  const sd = sheetFor(route, d)?.days[d];
-  if (sd?.towns.length) return sd.towns.flatMap((t) => t.stores.map((x) => [t.id, x.known || x.name]));
-  return (route.stores?.[d] || []).map(([t, name]) => [t, name]);
+  return townsForDay(route, d).flatMap((t) => t.stores.map((x) => [t.id, x.known || x.name]));
 }
 
 function renderFactsTab() {
@@ -2069,6 +2265,7 @@ async function start() {
   resumeAfterUpdate();
   checkForNews(true);
   jumpToWhereIAm();
+  askHoliday();
   // soft updates: new road data, fresh weather, and a note when a newer app is live
   setInterval(checkForNews, 60000);
   setInterval(refreshWeather, 15 * 60000);
@@ -2076,6 +2273,8 @@ async function start() {
     if (document.visibilityState !== "visible") return;
     checkForNews(true);
     jumpToWhereIAm();
+    askHoliday();
+    renderHolidays();
     if (Date.now() - lastWeather > 15 * 60000) refreshWeather();
   });
 }
@@ -2106,7 +2305,7 @@ async function checkForNews(back = false) {
 
 // Something the driver is in the middle of that a reload would lose.
 function halfDone() {
-  if (unsaved() || sheetEditing || noteOpen) return true;
+  if (unsaved() || sheetEditing || noteOpen || holidayPopOpen) return true;
   const a = document.activeElement;
   if (a && (a.tagName === "TEXTAREA" || (a.tagName === "INPUT" && !/^(button|submit|checkbox|radio|file)$/.test(a.type)))) return true;
   return [...document.querySelectorAll("textarea, input")].some((x) =>
