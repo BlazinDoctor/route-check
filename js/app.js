@@ -740,7 +740,7 @@ function renderPage() {
       <div class="trip-date">${FULL_DAY[wd]}, ${date.toLocaleDateString([], { month: "short", day: "numeric" })} <span class="quiet">· ${daysAway(date)}</span></div>
       <div class="badge-row">${badge(tripLevel === "good" && unverified ? "goodold" : tripLevel || (wxState.pending.size ? "wait" : null))}${hazardLine(tripHazards)}</div>
       ${roadCounts ? "" : `<p class="quiet far">This is the weather forecast for ${DAY_NAMES[wd]} ${date.getMonth() + 1}/${date.getDate()}. Road reports are about today's roads, so they aren't counted yet.</p>`}
-      <div><b>${trip.length > 1 ? trip.map((t) => esc(towns[t].name)).join(" → ") : `In town: ${esc(towns[trip[0]].name)}`}</b><br>
+      <div><b>${trip.length > 1 ? trip.map((t) => towns[t].pass ? `<small class="quiet">via ${esc(towns[t].name)}</small>` : esc(towns[t].name)).join(" → ") : `In town: ${esc(towns[trip[0]].name)}`}</b><br>
       <span class="quiet">${trip.length > 1 ? `${Math.round(totalMi)} mi of driving · about ${driveTime(totalMi)}` : "No highway driving"}</span><br>
       ${towns[route.hub].depot ? `<span class="quiet">Depot: <a href="https://www.google.com/maps/search/?api=1&query=${towns[route.hub].depot.lat},${towns[route.hub].depot.lon}" target="_blank" rel="noopener">${esc(towns[route.hub].depot.address.replace(/,\s*[A-Z]{2}$/, ""))} ↗</a></span><br>` : ""}
       ${route.warn ? `<span class="warn">⚠️ ${esc(route.warn)}</span><br>` : ""}
@@ -1098,7 +1098,7 @@ function renderTimesList() {
 function weekPoints(route) {
   const pts = new Map();
   const add = (id) => {
-    const t = towns[id]; if (!t) return;
+    const t = towns[id]; if (!t || t.pass) return;
     const p = townPoint(t); if (!p || !p.office) return;
     const k = `${p.office}/${p.x},${p.y}`;
     if (!pts.has(k)) pts.set(k, { ...p, town: t.name });
@@ -1537,7 +1537,7 @@ function renderRoutesTab(msg = "") {
   const bySheet = !!sheetFor(route, day)?.days[day]?.towns.length;
   const full = FULL_DAY[day];
   const label = (e) => e.n ? esc(e.n) : esc(towns[e.t]?.name || e.t);
-  const sub = (e) => e.n ? esc(towns[e.t]?.name || e.t) : "town, no store listed";
+  const sub = (e) => e.n ? esc(towns[e.t]?.name || e.t) : towns[e.t]?.pass ? "drive-through only, no stop" : "town, no store listed";
 
   $("routes-tab").innerHTML = `
     ${msg ? `<div class="saved-msg" role="status">✓ ${esc(msg)}</div>` : ""}
@@ -2252,7 +2252,7 @@ let wxKind = "heat", wxBusy = false;
 async function lookUpRunWeather(run) {
   const route = routes.find((r) => r.id === run.route);
   if (!route) return null;
-  const ids = [...new Set([route.hub, ...currentStops(route, run.day).stops])].filter((id) => towns[id]);
+  const ids = [...new Set([route.hub, ...currentStops(route, run.day).stops])].filter((id) => towns[id] && !towns[id].pass);
   const ageDays = (Date.now() - new Date(`${run.date}T12:00:00`)) / 86400000;
   const base = ageDays > 6 ? "https://archive-api.open-meteo.com/v1/archive" : "https://api.open-meteo.com/v1/forecast";
   const q = new URLSearchParams({

@@ -32,15 +32,20 @@ export function renderFacts(el, ctx) {
     for (const d of WORK_DAYS) {
       const stops = ctx.stopsFor(r, d);
       const trip = stops.length ? [r.hub, ...stops, r.hub] : [r.hub];
-      let mi = 0;
+      let mi = 0, run = null;    // run: the stretch so far, carried through drive-through towns
       for (let i = 1; i < trip.length; i++) {
         const f = findLeg(trip[i - 1], trip[i]);
-        if (!f) { unknown = true; continue; }
+        if (!f) { unknown = true; run = null; continue; }
         mi += f.leg.miles;
-        usedLegs.set(f.leg.id, f.leg);
+        run = run ? { from: run.from, miles: run.miles + f.leg.miles, roads: [...new Set([...run.roads, ...f.leg.roads])] }
+                  : { from: trip[i - 1], miles: f.leg.miles, roads: [...f.leg.roads] };
+        if (towns[trip[i]]?.pass && i < trip.length - 1) continue;
+        const to = trip[i];
+        usedLegs.set([run.from, to].sort().join("|"), { from: run.from, to, miles: run.miles, roads: run.roads });
+        run = null;
       }
       const stores = ctx.storesFor(r, d);
-      dayRows.push({ r, d, mi, towns: new Set(stops.filter((t) => t !== r.hub)).size, stops: stores.length });
+      dayRows.push({ r, d, mi, towns: new Set(stops.filter((t) => t !== r.hub && !towns[t]?.pass)).size, stops: stores.length });
       week += mi;
       if (!best || mi > best.mi) best = { d, mi };
     }
@@ -83,7 +88,7 @@ export function renderFacts(el, ctx) {
       n++;
       for (const d of WORK_DAYS) {
         for (const [t, name] of ctx.storesFor(r, d)) { visits++; unique.add(`${t}|${name}`); }
-        for (const t of [r.hub, ...ctx.stopsFor(r, d)]) townSet.add(t);
+        for (const t of [r.hub, ...ctx.stopsFor(r, d)]) if (!towns[t]?.pass) townSet.add(t);
       }
     }
     return { n, visits, unique: unique.size, towns: townSet.size };
@@ -105,7 +110,7 @@ export function renderFacts(el, ctx) {
     if (!from) continue;
     const seen = new Set();
     for (const d of WORK_DAYS) for (const t of ctx.stopsFor(r, d)) {
-      if (t === r.hub || seen.has(t) || !towns[t]) continue;
+      if (t === r.hub || seen.has(t) || !towns[t] || towns[t].pass) continue;
       seen.add(t);
       far.push({ r, t: towns[t], mi: crowMiles(from, towns[t]) });
     }

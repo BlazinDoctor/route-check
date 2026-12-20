@@ -24,7 +24,7 @@
     {"id": "rolla", "name": "Rolla", "state": "ND", "lat": 48.84362, "lon": -99.60935, "hub": false},
     {"id": "st-john", "name": "St. John", "state": "ND", "lat": 48.9438, "lon": -99.7131, "hub": false},
     {"id": "cando", "name": "Cando", "state": "ND", "lat": 48.48722, "lon": -99.20247, "hub": false},
-    {"id": "leeds", "name": "Leeds", "state": "ND", "lat": 48.28721, "lon": -99.43429, "hub": false},
+    {"id": "leeds", "name": "Leeds", "state": "ND", "lat": 48.28721, "lon": -99.43429, "hub": false, "pass": true},
     {"id": "devils-lake", "name": "Devils Lake", "state": "ND", "lat": 48.11258, "lon": -98.87476, "hub": true},
     {"id": "lakota", "name": "Lakota", "state": "ND", "lat": 48.04287, "lon": -98.34677, "hub": false},
     {"id": "cooperstown", "name": "Cooperstown", "state": "ND", "lat": 47.44489, "lon": -98.12562, "hub": false},
