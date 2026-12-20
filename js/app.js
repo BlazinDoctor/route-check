@@ -691,13 +691,14 @@ function renderPage() {
   const tripHazards = new Set();
   const date = pickedDate();
   const isToday = dateKey(date) === dateKey(new Date());
-  const win = windowFor(date);
+  const hours = loadObj("hours")[`${route.id}|${day}`];
+  const win = windowFor(date, hours);
   const alerts = wxAlerts();
   const lift = (lv) => { if (lv) tripLevel = worse(tripLevel || "good", lv); };
   // road reports describe the roads right now: count them only when checking today or tomorrow
   const roadCounts = (date - new Date()) < 36 * 3600000;
   const roadLv = (rep) => { rep.roadCounts = roadCounts; return roadCounts ? rep.level : null; };
-  const ctx = { alerts, win, isToday, roadCounts, roadLv };
+  const ctx = { alerts, win, isToday, roadCounts, roadLv, date, hours };
 
   dayRun = [];
   if (trip.length === 1) {
@@ -737,7 +738,7 @@ function renderPage() {
     }
   }
 
-  const winText = isToday ? `now until ${clock(win.to)}` : `${clock(win.from)}–${clock(win.to)}`;
+  const winText = (isToday && win.from <= Date.now() ? `now until ${hourLabel(win.to, hours)}` : `${hourLabel(win.from, hours)}–${hourLabel(win.to, hours)}`) + (hours && hourLabel(win.to, hours) === hour12(hours.end) ? " (your hours)" : "");
   const wd = DAYS[date.getDay()], foldable = out.some((h) => h.includes("stops-fold"));
   $("trip").innerHTML = `
     <div class="trip-head">
@@ -887,7 +888,7 @@ function coldest(wx) {
 
 // ---------- how-did-it-go log ----------
 // "roadlog": { "2026-12-07|3164": { date, route, day, said, answer } }
-// said: the trip's rating the last time it was checked that morning (before noon).
+// said: the trip's rating the last time it was checked that morning (see logSnapshot).
 // answer: fine / rough / bad / horrible from the driver after the drive, compared to tune the rules;
 // "stayed" = too bad to go (rated, but not a day he ran); "notme" = didn't run it (not rated, not run;
 // "skip" is the same thing from before that button was removed).
@@ -908,7 +909,9 @@ function logSnapshot(route, level, isToday) {
   const log = loadObj("roadlog");
   const e = log[k];
   if (e?.answer) return;
-  if (e && now.getHours() >= 12) return;            // keep the morning's last rating
+  // keep the morning's last rating: up to noon, or 5 hours into the day when he starts in the night
+  const h = loadObj("hours")[`${route.id}|${routeDaysOn(now)[0]}`];
+  if (e && now.getHours() >= Math.min(12, h ? +h.start.slice(0, 2) + 5 : 12)) return;
   log[k] = { date: dateKey(now), route: route.id, day: routeDaysOn(now)[0] || DAYS[now.getDay()], said: level, at: now.toISOString() };
   saveObj("roadlog", log);
 }
@@ -1055,6 +1058,11 @@ let timeOpen = false;     // true: the log-a-run form; "hours": the usual-hours 
 // "hours": { "3899|mon": { start: "07:00", end: "15:00" } } — when he normally works that
 // route and day. Weather records only look at these hours; a logged time wins for its own date.
 const hour12 = (t) => { const [h, m] = t.split(":").map(Number); return `${h % 12 || 12}${m ? `:${String(m).padStart(2, "0")}` : ""} ${h < 12 ? "AM" : "PM"}`; };
+// A window edge as text: his own time with its minutes ("6:30 AM"), else just the hour.
+function hourLabel(ms, hours) {
+  const d = new Date(ms), t = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  return hours && (t === hours.start || t === hours.end) ? hour12(t) : clock(ms);
+}
 function hoursText(routeId, d) {
   const h = loadObj("hours")[`${routeId}|${d}`];
   return h ? `My hours: ${DAY_NAMES[d]} ${hour12(h.start)}–${hour12(h.end)}` : "";
@@ -1068,7 +1076,7 @@ function hoursForm(route) {
   const k = `${route.id}|${day}`, h = loadObj("hours")[k];
   return `<div class="time-form" id="hours-form" data-k="${esc(k)}">
     <b>Usual hours: route ${esc(route.id)}, ${FULL_DAY[day]}</b>
-    <p class="quiet">Weather records only count these hours. Rough is fine. A day you log real times for uses those instead.
+    <p class="quiet">The forecast on this tab and the weather records only look at these hours. Rough is fine. Records use your real times on days you log them.
       Nothing set counts 5 AM to 9 PM.</p>
     <div class="time-row">
       <label>Start <input type="time" id="h-start" value="${h?.start || ""}"></label>
@@ -1312,6 +1320,9 @@ function renderHomeDrive(route, ctx) {
   }
   const path = gridPath(route.hub, home);
   if (!path) { box.hidden = true; return; }
+  // with usual hours set, the drive home is checked from when he's done to 9 PM, at least 4 hours
+  const late = (h) => `${String(Math.min(h, 23)).padStart(2, "0")}:59`;
+  if (ctx.hours) ctx = { ...ctx, win: windowFor(ctx.date, { start: ctx.hours.end, end: late(Math.max(20, +ctx.hours.end.slice(0, 2) + 4)) }) };
   let level = null, total = 0, unverified = false, missing = false;
   const homeHazards = new Set();
   const cards = [];
@@ -1329,7 +1340,7 @@ function renderHomeDrive(route, ctx) {
       <div class="badge-row">${badge(level === "good" && unverified ? "goodold" : level)}${hazardLine(homeHazards)}</div>
       <div><b>🏠 Drive home: ${path.map((t) => esc(towns[t].name)).join(" → ")}</b><br>
       <span class="quiet">${missing ? "at least " : ""}${Math.round(total)} mi · about ${driveTime(total)} · main highways only</span><br>
-      <span class="quiet">Same weather window as the trip above. Rated on its own; it doesn't change the trip's level.</span></div>
+      <span class="quiet">${ctx.hours ? `Weather checked: ${ctx.isToday && ctx.win.from <= Date.now() ? "now" : hourLabel(ctx.win.from, ctx.hours)} to ${clock(ctx.win.to + 60000)}, after you're done.` : "Same weather window as the trip above."} Rated on its own; it doesn't change the trip's level.</span></div>
     </div>` + cards.join("");
   box.hidden = false;
   for (const head of box.querySelectorAll(".leg-head[data-open]")) {

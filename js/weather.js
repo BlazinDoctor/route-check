@@ -134,10 +134,11 @@ export async function activeAlerts(fresh = false) {
 
 // ---------- the driving window ----------
 
-// Today: from now until 9 p.m. Another day: 5 a.m. to 9 p.m.
-export function windowFor(date) {
-  const start = new Date(date); start.setHours(5, 0, 0, 0);
-  const end = new Date(date); end.setHours(21, 0, 0, 0);
+// The driver's usual hours ({ start: "01:00", end: "11:00" }), or 5 a.m. to 9 p.m.
+// Today it starts from now, and always looks at least 3 hours ahead.
+export function windowFor(date, hours) {
+  const at = (t) => { const [h, m] = t.split(":").map(Number), d = new Date(date); d.setHours(h, m, 0, 0); return d; };
+  const start = at(hours?.start || "05:00"), end = at(hours?.end || "21:00");
   const now = Date.now();
   let from = Math.max(start.getTime(), now - 3600000);
   if (from >= end.getTime()) from = now;                       // checking late in the evening
