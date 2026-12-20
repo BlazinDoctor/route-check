@@ -171,9 +171,11 @@ function pickedDate() {
 function ranDays() {
   const out = new Map();
   const add = (date, route, d) => { if (date && route && !out.has(`${date}|${route}`)) out.set(`${date}|${route}`, { date, route, day: d }); };
-  for (const r of Object.values(loadObj("runs"))) if (r.date <= dateKey(new Date())) add(r.date, r.route, r.as);
+  const log = loadObj("roadlog");
+  const stayed = (r) => ["stayed", "notme"].includes(log[`${r.date}|${r.route}`]?.answer);   // planned, but he didn't go
+  for (const r of Object.values(loadObj("runs"))) if (r.date <= dateKey(new Date()) && !stayed(r)) add(r.date, r.route, r.as);
   for (const t of Object.values(loadObj("times"))) add(t.date, t.route, t.day);
-  for (const e of Object.values(loadObj("roadlog"))) if (e.answer) add(e.date, e.route, e.day);
+  for (const e of Object.values(log)) if (DROVE.includes(e.answer)) add(e.date, e.route, e.day);
   return [...out.values()].sort((a, b) => (a.date < b.date ? 1 : -1));
 }
 
@@ -631,7 +633,9 @@ function renderLocalTime(route, trip) {
     seen.add(tz);
     text += ` · ${esc(towns[id].name)} is on ${ZONE_NAME[tz] || "another"} time: ${clockIn(tz)}`;
   }
-  $("local-time").innerHTML = `<span>${text}</span> <button class="linkish time-link" id="time-log">⏱ Log a run</button>`;
+  $("local-time").innerHTML = `<span>${text}</span> <button class="linkish time-link" id="time-log">⏱ Log a run</button>
+    <button class="linkish time-link" id="hours-open">🕒 ${hoursText(route.id, day) || "Set my usual hours"}</button>`;
+  $("hours-open").onclick = () => { timeOpen = "hours"; render(); };
   const open = $("time-log");
   if (open) open.onclick = () => { timeOpen = true; render(); };
 }
@@ -752,9 +756,12 @@ function renderPage() {
   $("day-maps").innerHTML = wholeDayLinks(route);
   renderRun(route);
   renderLocalTime(route, trip);
-  $("time-slot").innerHTML = timeOpen ? timeForm(route) : "";
-
-  hookTimeForm(route);
+  // usual hours being typed aren't wiped by a background refresh
+  if (timeOpen !== "hours" || $("hours-form")?.dataset.k !== `${route.id}|${day}`) {
+    $("time-slot").innerHTML = timeOpen === "hours" ? hoursForm(route) : timeOpen ? timeForm(route) : "";
+    hookTimeForm(route);
+    hookHoursForm(route);
+  }
   renderHomeDrive(route, ctx);
   renderHeadsUp(route, tripCold);
   logSnapshot(route, tripLevel === "good" && unverified ? "goodold" : tripLevel, isToday);
@@ -881,12 +888,18 @@ function coldest(wx) {
 // ---------- how-did-it-go log ----------
 // "roadlog": { "2026-12-07|3164": { date, route, day, said, answer } }
 // said: the trip's rating the last time it was checked that morning (before noon).
-// answer: fine / rough / bad / horrible (or skip), from the driver after the drive. Compared to tune the rules.
+// answer: fine / rough / bad / horrible from the driver after the drive, compared to tune the rules;
+// "stayed" = too bad to go (rated, but not a day he ran); "notme" = didn't run it (not rated, not run;
+// "skip" is the same thing from before that button was removed).
+const DROVE = ["fine", "rough", "bad", "horrible"];
 
 // app levels and the driver's answers on the same 0-3 scale
 const LOG_RANK = { good: 0, goodold: 0, caution: 1, bad: 2, dontgo: 3, fine: 0, rough: 1, horrible: 3 };
 const APP_ROWS = [["good", "Good"], ["caution", "Caution"], ["bad", "Bad"], ["dontgo", "Don't go"]];
-const YOU_COLS = [["fine", "Fine"], ["rough", "Rough"], ["bad", "Bad"], ["horrible", "Horrible"]];
+const YOU_COLS = [["fine", "Fine"], ["rough", "Rough"], ["bad", "Bad"], ["horrible", "Horrible"], ["stayed", "Didn't go"]];
+// above 0: the app warned more than needed; below 0: it missed. Staying home
+// agrees with either of the app's top two ratings.
+const logDiff = (said, answer) => answer === "stayed" ? Math.min(0, LOG_RANK[said] - 2) : LOG_RANK[said] - LOG_RANK[answer];
 
 function logSnapshot(route, level, isToday) {
   if (!isToday || !level) return;
@@ -922,8 +935,8 @@ function logQuestion(route) {
       <button class="btn" data-answer="rough">😐 Rough</button>
       <button class="btn" data-answer="bad">😬 Bad</button>
       <button class="btn" data-answer="horrible">☠️ Horrible</button>
+      <button class="btn" data-answer="stayed">🚫 Too bad to go</button>
       <button class="linkish" data-answer="notme">I didn't run it</button>
-      <button class="linkish" data-answer="skip">Skip</button>
     </div></div>`;
 }
 
@@ -933,8 +946,7 @@ function hookLogQuestion(box) {
   for (const b of q.querySelectorAll("[data-answer]")) b.onclick = () => {
     const log = loadObj("roadlog");
     const e = log[q.dataset.log];
-    if (b.dataset.answer === "notme") delete log[q.dataset.log];     // wasn't his route that day: forget it
-    else if (e) { e.answer = b.dataset.answer; e.answeredAt = new Date().toISOString(); }
+    if (e) { e.answer = b.dataset.answer; e.answeredAt = new Date().toISOString(); }
     saveObj("roadlog", log);
     renderLogTally();
     render();
@@ -945,31 +957,31 @@ function renderLogTally() {
   const el = $("log-tally");
   if (!el) return;
   const rows = Object.entries(loadObj("roadlog")).map(([k, e]) => ({ ...e, key: k }))
-    .filter((e) => e.answer && e.answer !== "skip").sort((a, b) => (a.date < b.date ? 1 : -1));
+    .filter((e) => DROVE.includes(e.answer) || e.answer === "stayed").sort((a, b) => (a.date < b.date ? 1 : -1));
   if (!rows.length) { el.innerHTML = "No drives rated yet. After a day's drive the app asks how the roads were; your answers show here."; return; }
   let match = 0, cautious = 0, missed = 0;
   const grid = {};
   for (const e of rows) {
     const app = e.said === "goodold" ? "good" : e.said;
     grid[`${app}|${e.answer}`] = (grid[`${app}|${e.answer}`] || 0) + 1;
-    const d = LOG_RANK[e.said] - LOG_RANK[e.answer];
+    const d = logDiff(e.said, e.answer);
     if (d === 0) match++; else if (d > 0) cautious++; else missed++;
   }
   const cell = (r, c) => {
     const n = grid[`${r}|${c}`] || 0;
-    const d = LOG_RANK[r] - LOG_RANK[c];
+    const d = logDiff(r, c);
     const cls = d === 0 ? "ok" : d > 0 ? "over" : "under";
     return `<td class="${cls}${n ? " has" : ""}">${n || ""}</td>`;
   };
-  el.innerHTML = `<b>${rows.length} drive${rows.length > 1 ? "s" : ""} rated</b> · matched ${match} · app too cautious ${cautious} · app missed it ${missed}
+  el.innerHTML = `<b>${rows.length} day${rows.length > 1 ? "s" : ""} rated</b> · matched ${match} · app too cautious ${cautious} · app missed it ${missed}
     <table class="log-grid">
-      <tr><th></th><th colspan="4">You said</th></tr>
+      <tr><th></th><th colspan="${YOU_COLS.length}">You said</th></tr>
       <tr><th>App said</th>${YOU_COLS.map(([, l]) => `<th>${l}</th>`).join("")}</tr>
       ${APP_ROWS.map(([r, l]) => `<tr><th>${l}</th>${YOU_COLS.map(([c]) => cell(r, c)).join("")}</tr>`).join("")}
     </table>
     <span class="quiet">Green: you agreed. Amber: the app warned more than needed. Red: the roads were worse than it said.</span>
-    <details${logListOpen ? " open" : ""}><summary>Show every drive</summary><ul class="log-list">${rows.map((e) =>
-      `<li>${esc(e.date)} ${DAY_NAMES[e.day] || ""} · route ${esc(e.route)} · app: ${LEVEL[e.said]?.label || e.said}${e.said === "goodold" ? " (old reports)" : ""} · you: ${esc(e.answer)}
+    <details${logListOpen ? " open" : ""}><summary>Show every day</summary><ul class="log-list">${rows.map((e) =>
+      `<li>${esc(e.date)} ${DAY_NAMES[e.day] || ""} · route ${esc(e.route)} · app: ${LEVEL[e.said]?.label || e.said}${e.said === "goodold" ? " (old reports)" : ""} · you: ${e.answer === "stayed" ? "too bad to go" : esc(e.answer)}
        <button class="linkish danger del" data-del="${esc(e.key)}" aria-label="Delete this answer">✕</button></li>`).join("")}</ul></details>`;
   const det = el.querySelector("details");
   det.ontoggle = () => { logListOpen = det.open; };
@@ -1037,7 +1049,61 @@ function timeForm(route) {
     <p class="quiet" id="t-msg"></p></div>`;
 }
 
-let timeOpen = false;
+let timeOpen = false;     // true: the log-a-run form; "hours": the usual-hours form
+
+// ---------- usual hours ----------
+// "hours": { "3899|mon": { start: "07:00", end: "15:00" } } — when he normally works that
+// route and day. Weather records only look at these hours; a logged time wins for its own date.
+const hour12 = (t) => { const [h, m] = t.split(":").map(Number); return `${h % 12 || 12}${m ? `:${String(m).padStart(2, "0")}` : ""} ${h < 12 ? "AM" : "PM"}`; };
+function hoursText(routeId, d) {
+  const h = loadObj("hours")[`${routeId}|${d}`];
+  return h ? `My hours: ${DAY_NAMES[d]} ${hour12(h.start)}–${hour12(h.end)}` : "";
+}
+// The hours to count for a run: [first, last], whole hours on the hub's clock.
+function runHours(run) {
+  const h = loadObj("times")[`${run.date}|${run.route}`] || loadObj("hours")[`${run.route}|${run.day}`];
+  return h ? [+h.start.slice(0, 2), +h.end.slice(0, 2)] : [5, 21];
+}
+function hoursForm(route) {
+  const k = `${route.id}|${day}`, h = loadObj("hours")[k];
+  return `<div class="time-form" id="hours-form" data-k="${esc(k)}">
+    <b>Usual hours: route ${esc(route.id)}, ${FULL_DAY[day]}</b>
+    <p class="quiet">Weather records only count these hours. Rough is fine. A day you log real times for uses those instead.
+      Nothing set counts 5 AM to 9 PM.</p>
+    <div class="time-row">
+      <label>Start <input type="time" id="h-start" value="${h?.start || ""}"></label>
+      <label>Done <input type="time" id="h-end" value="${h?.end || ""}"></label>
+    </div>
+    <label class="check"><input type="checkbox" id="h-all"> Use for every day of route ${esc(route.id)}</label>
+    <div class="ed-actions">
+      <button class="btn primary" id="h-save">Save</button>
+      <button class="btn" id="h-cancel">Cancel</button>
+      ${h ? '<button class="linkish danger" id="h-del">Clear</button>' : ""}
+    </div>
+    <p class="quiet" id="h-msg"></p></div>`;
+}
+function hookHoursForm(route) {
+  if (!$("hours-form")) return;
+  const close = () => { timeOpen = false; render(); };
+  const days = () => ($("h-all").checked ? WORK_DAYS : [day]);
+  $("h-cancel").onclick = close;
+  $("h-save").onclick = () => {
+    const start = $("h-start").value, end = $("h-end").value;
+    if (!start || !end) { $("h-msg").textContent = "Fill in both times."; return; }
+    if (end <= start) { $("h-msg").textContent = "The done time has to be after the start time. Midnight is 12:00 AM."; return; }
+    const all = loadObj("hours");
+    for (const d of days()) all[`${route.id}|${d}`] = { start, end };
+    saveObj("hours", all);
+    close();
+  };
+  if ($("h-del")) $("h-del").onclick = () => {
+    const all = loadObj("hours");
+    for (const d of days()) delete all[`${route.id}|${d}`];
+    saveObj("hours", all);
+    close();
+  };
+}
+
 function hookTimeForm(route) {
   if (!$("time-form")) return;
   const close = () => { timeOpen = false; render(); };
@@ -1067,6 +1133,8 @@ function hookTimeForm(route) {
     const runs = loadObj("runs");
     runs[k] = { date, route: route.id, as };
     saveObj("runs", runs);
+    const log = loadObj("roadlog");      // he ran it after all: ask about the roads again
+    if (log[k]?.answer && !DROVE.includes(log[k].answer)) { delete log[k].answer; saveObj("roadlog", log); renderLogTally(); }
     renderTimesList(); renderDays();
     close();
   };
@@ -2151,7 +2219,7 @@ function renderFreshness() {
 
 // ---------- backup ----------
 // Everything the driver sets up on the phone, in one file he can keep and restore.
-const BACKUP_KEYS = ["edits", "once", "sheets", "myRoutes", "built-legs", "route", "home", "roadlog", "useLoc", "times", "runs", "wxrec", "notes", "showStops", "storeNotes", "autoStop", "holidays"];
+const BACKUP_KEYS = ["edits", "once", "sheets", "myRoutes", "built-legs", "route", "home", "roadlog", "useLoc", "times", "runs", "wxrec", "notes", "showStops", "storeNotes", "autoStop", "holidays", "hours"];
 
 function setupBackup() {
   const msg = (t) => { $("backup-msg").textContent = t; };
@@ -2235,8 +2303,8 @@ function renderFactsTab() {
 }
 // ---------- weather records ----------
 // For every day the driver ran a route, the actual weather along it (Open-Meteo's free
-// history: what happened, not what was forecast), during driving hours 5 AM-9 PM.
-// "wxrec": { "2026-12-10|2221": { final, at, v: { heat: [93, "Harvey"], ... } } }
+// history: what happened, not what was forecast), during the hours he worked (runHours).
+// "wxrec": { "2026-12-10|2221": { final, at, w: "7-17", v: { heat: [93, "Harvey"], ... } } }
 // Recent days are looked up again until the history settles (about a week),
 // so a day can be bumped up or down after the fact.
 const WX_KINDS = [
@@ -2254,13 +2322,14 @@ async function lookUpRunWeather(run) {
   if (!route) return null;
   const ids = [...new Set([route.hub, ...currentStops(route, run.day).stops])].filter((id) => towns[id] && !towns[id].pass);
   const ageDays = (Date.now() - new Date(`${run.date}T12:00:00`)) / 86400000;
+  const [from, to] = runHours(run);
   const base = ageDays > 6 ? "https://archive-api.open-meteo.com/v1/archive" : "https://api.open-meteo.com/v1/forecast";
   const q = new URLSearchParams({
     latitude: ids.map((id) => towns[id].lat.toFixed(3)).join(","),
     longitude: ids.map((id) => towns[id].lon.toFixed(3)).join(","),
     start_date: run.date, end_date: run.date,
     hourly: "temperature_2m,apparent_temperature,rain,snowfall,wind_gusts_10m",
-    temperature_unit: "fahrenheit", wind_speed_unit: "mph", precipitation_unit: "inch", timezone: "America/Chicago",
+    temperature_unit: "fahrenheit", wind_speed_unit: "mph", precipitation_unit: "inch", timezone: tzOf(towns[route.hub]),
   });
   const res = await fetch(`${base}?${q}`);
   if (!res.ok) throw new Error(`weather history ${res.status}`);
@@ -2276,7 +2345,7 @@ async function lookUpRunWeather(run) {
     let rain = 0, snow = 0;
     h.time.forEach((t, n) => {
       const hr = +t.slice(11, 13);
-      if (hr < 5 || hr > 21) return;
+      if (hr < from || hr > to) return;
       keep("heat", h.temperature_2m[n], name, true);
       keep("cold", h.temperature_2m[n], name, false);
       keep("chill", h.apparent_temperature[n], name, false);
@@ -2286,7 +2355,7 @@ async function lookUpRunWeather(run) {
     keep("rain", rain, name, true);
     keep("snow", snow, name, true);
   });
-  return { final: ageDays > 8, at: Date.now(), v };
+  return { final: ageDays > 8, at: Date.now(), w: `${from}-${to}`, v };
 }
 
 async function updateRunWeather() {
@@ -2298,8 +2367,9 @@ async function updateRunWeather() {
     let changed = false;
     for (const run of runs) {
       const k = `${run.date}|${run.route}`, e = rec[k];
-      if (e?.final) continue;
-      if (e && Date.now() - e.at < 6 * 3600000) continue;     // looked up in the last 6 hours
+      const same = e && (e.w || "5-21") === runHours(run).join("-");    // hours changed: look it up again
+      if (same && e.final) continue;
+      if (same && Date.now() - e.at < 6 * 3600000) continue;     // looked up in the last 6 hours
       try { const got = await lookUpRunWeather(run); if (got) { rec[k] = got; changed = true; } } catch { break; }
     }
     // a run that was deleted drops out of the records
@@ -2325,8 +2395,9 @@ function renderWxRecords(lookUp = true) {
     ${rows.length ? `<ol class="facts-list">${rows.map((x) => `<li><b>${esc(x.town)} ${md(x.date)}</b> · ${kind.word}: ${kind.key === "rain" ? x.val.toFixed(2) : kind.key === "snow" ? x.val.toFixed(1) : Math.round(x.val)}${kind.unit}
         <span class="quiet">route ${esc(x.route)}${x.final ? "" : " · may still change"}</span></li>`).join("")}</ol>`
       : `<p class="quiet">${runs ? "Nothing yet for this one." : "No run days yet."}</p>`}
-    <p class="quiet">Actual weather (not the forecast) from 5 AM to 9 PM along the route, only on days you ran:
+    <p class="quiet">Actual weather (not the forecast) along the route during your hours, only on days you ran:
       days you answered the road question, logged a time, or added with “⏱ Log a run”. ${runs} run day${runs === 1 ? "" : "s"} so far.
+      Your hours are the times you logged, or the usual hours set on the Roads tab; with neither, 5 AM to 9 PM.
       Weather history from Open-Meteo.</p></section>`;
   for (const b of el.querySelectorAll("[data-wx]")) b.onclick = () => { wxKind = b.dataset.wx; renderWxRecords(false); };
   if (lookUp) updateRunWeather().then(() => { if (tab === "facts") renderWxRecords(false); });
