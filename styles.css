@@ -65,6 +65,7 @@ select {
 .leg-head { padding: .75rem 0; cursor: pointer; }
 .reason { font-size: .92rem; }
 .chev { color: var(--quiet); font-size: 1.3rem; line-height: 1; transition: transform .15s; }
+button.chev { background: none; border: 0; padding: .2rem .4rem; margin-right: -.4rem; font: inherit; font-size: 1.3rem; cursor: pointer; }
 .leg.open .chev { transform: rotate(90deg); }
 .leg-body { display: none; padding: 0 0 .9rem; }
 .leg.open .leg-body { display: block; }

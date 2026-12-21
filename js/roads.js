@@ -261,7 +261,9 @@ function withViews(c, heading, mi) {
     const d = Math.abs(DIR_DEG[dir] - heading) % 360;
     return Math.min(d, 360 - d);
   };
-  const views = (c.views || []).filter((v) => v.url).sort((a, b) => angle(a.dir) - angle(b.dir));
+  // NDDOT sometimes leaves spaces after a picture's address
+  const views = (c.views || []).filter((v) => v.url?.trim()).map((v) => ({ ...v, url: v.url.trim() }))
+    .sort((a, b) => angle(a.dir) - angle(b.dir));
   // "Ray - West (US 2 MP 51.3) - NDDOT" -> place "Ray", road "US 2 MP 51.3"
   const m = /^(.*?) - .*?\((.*?)\)/.exec(views[0]?.name || "");
   return { place: m ? m[1] : c.region, road: m ? m[2] : "", lat: c.lat, lon: c.lon, mi, views };

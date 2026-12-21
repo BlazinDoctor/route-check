@@ -600,12 +600,12 @@ function renderWeekMiles(route) {
       if (!f) { unknown = true; return `${DAY_NAMES[d]} ?`; }
       mi += f.leg.miles;
     }
-    total += mi;
+    total += Math.round(mi);     // rounded per day, so the total matches the days shown
     return `${DAY_NAMES[d]} ${mi ? Math.round(mi) : "in town"}`;
   });
   $("week-miles").innerHTML = !total && !unknown
     ? `<b>Week: in town every day</b> · miles between stores in town aren't counted yet`
-    : `<b>Week: ${unknown ? "at least " : ""}${Math.round(total)} mi</b> · ${parts.join(" · ")}`;
+    : `<b>Week: ${unknown ? "at least " : ""}${total} mi</b> · ${parts.join(" · ")}`;
 }
 
 // ---------- local time ----------
@@ -650,10 +650,9 @@ function render() {
 }
 
 function renderPage() {
-  const routeNow = routes.find((r) => r.id === $("route").value);
-  if (routeNow) renderWeekMiles(routeNow);
-  camList = [];
   const route = routes.find((r) => r.id === $("route").value);
+  renderWeekMiles(route);
+  camList = [];
   renderDark(towns[route.hub]);
   renderNow();
   const cur = currentStops(route, day);
@@ -767,10 +766,7 @@ function renderPage() {
   renderHeadsUp(route, tripCold);
   logSnapshot(route, tripLevel === "good" && unverified ? "goodold" : tripLevel, isToday);
   hookFolds();
-  for (const head of $("trip").querySelectorAll(".leg-head[data-open]")) {
-    head.onclick = (e) => { if (e && e.target.closest && e.target.closest("a, details")) return; head.parentElement.classList.toggle("open"); openLegs[head.dataset.key] = head.parentElement.classList.contains("open"); };
-    head.onkeydown = (e) => { if (e.target === head && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); head.click(); } };
-  }
+  hookLegCards($("trip"));
   $("edit").onclick = () => { editing = null; sheetEditing = null; showTab("routes"); };
   const undo = $("undo");
   if (undo) undo.onclick = () => {
@@ -780,16 +776,25 @@ function renderPage() {
     editing = null;
     render();
   };
-  for (const b of $("trip").querySelectorAll("[data-retry]")) {
-    b.onclick = (e) => { e.stopPropagation(); building.delete(b.dataset.retry); render(); };
+}
+
+// Taps on leg cards (the trip and the drive home): open or close a card, cameras,
+// and the Retry buttons. Taps on a store link or a folded store list don't open the card.
+function hookLegCards(box) {
+  for (const head of box.querySelectorAll(".leg-head[data-open]")) {
+    head.onclick = (e) => {
+      if (e.target.closest("a, details, [data-retry], [data-wx-retry]")) return;
+      const leg = head.parentElement, open = leg.classList.toggle("open");
+      openLegs[head.dataset.key] = open;
+      head.querySelector("button.chev")?.setAttribute("aria-expanded", open);
+    };
   }
-  for (const b of $("trip").querySelectorAll("[data-cam]")) b.onclick = () => openViewer(+b.dataset.cam);
+  for (const b of box.querySelectorAll("[data-retry]")) b.onclick = () => { building.delete(b.dataset.retry); render(); };
+  for (const b of box.querySelectorAll("[data-wx-retry]")) b.onclick = () => { wxState.failed.clear(); wxState.alertsFailed = false; render(); };
+  for (const b of box.querySelectorAll("[data-cam]")) b.onclick = () => openViewer(+b.dataset.cam);
   // a camera that's down shows a plain "offline" box instead of a broken picture
-  for (const img of $("trip").querySelectorAll(".cam img")) {
+  for (const img of box.querySelectorAll(".cam img")) {
     img.onerror = () => { const ph = document.createElement("span"); ph.className = "cam-ph off"; ph.textContent = "Camera offline"; img.replaceWith(ph); };
-  }
-  for (const b of $("trip").querySelectorAll("[data-wx-retry]")) {
-    b.onclick = (e) => { e.stopPropagation(); wxState.failed.clear(); wxState.alertsFailed = false; render(); };
   }
 }
 
@@ -1343,10 +1348,7 @@ function renderHomeDrive(route, ctx) {
       <span class="quiet">${ctx.hours ? `Weather checked: ${ctx.isToday && ctx.win.from <= Date.now() ? "now" : hourLabel(ctx.win.from, ctx.hours)} to ${clock(ctx.win.to + 60000)}, after you're done.` : "Same weather window as the trip above."} Rated on its own; it doesn't change the trip's level.</span></div>
     </div>` + cards.join("");
   box.hidden = false;
-  for (const head of box.querySelectorAll(".leg-head[data-open]")) {
-    head.onclick = (e) => { if (e && e.target.closest && e.target.closest("a")) return; head.parentElement.classList.toggle("open"); openLegs[head.dataset.key] = head.parentElement.classList.contains("open"); };
-  }
-  for (const b of box.querySelectorAll("[data-cam]")) b.onclick = () => openViewer(+b.dataset.cam);
+  hookLegCards(box);
 }
 
 function renderHomePicker() {
@@ -1766,17 +1768,17 @@ function cameraStrip(cams) {
   }).join("") + "</div>";
 }
 
-let viewer = { k: 0, v: 0 };
+let viewer = { k: 0, v: 0 }, viewerTicket = 0;
 function openViewer(k, v = 0) {
   viewer = { k, v };
   const c = camList[k], view = c.views[v];
   $("viewer-off").hidden = true;
   $("viewer-img").hidden = false;
   // the old picture stays up (dimmed, "Loading…") until NDDOT sends the new one
-  const img = $("viewer-img"), url = freshUrl(view.url);
-  const done = () => { if (img.src === url) { img.classList.remove("loading"); $("viewer-loading").hidden = true; } };
+  const img = $("viewer-img"), url = freshUrl(view.url), ticket = ++viewerTicket;
+  const done = () => { if (ticket === viewerTicket) { img.classList.remove("loading"); $("viewer-loading").hidden = true; } };
   img.onload = done;
-  img.onerror = () => { if (img.src !== url) return; done(); img.hidden = true; $("viewer-off").hidden = false; };
+  img.onerror = () => { if (ticket !== viewerTicket) return; done(); img.hidden = true; $("viewer-off").hidden = false; };
   img.classList.add("loading"); $("viewer-loading").hidden = false;
   img.src = url;
   if (img.complete && img.naturalWidth) done();
@@ -1790,7 +1792,7 @@ function openViewer(k, v = 0) {
   $("viewer").hidden = false;
   document.body.classList.add("noscroll");
 }
-function closeViewer() { $("viewer").hidden = true; $("viewer-img").src = ""; document.body.classList.remove("noscroll"); }
+function closeViewer() { viewerTicket++; $("viewer").hidden = true; $("viewer-img").removeAttribute("src"); document.body.classList.remove("noscroll"); }
 
 function setupViewer() {
   $("viewer-close").onclick = closeViewer;
@@ -2159,8 +2161,8 @@ function legCard(title, sub, level, rep, wx, sens, i, leg, reverse, cams = [], e
     || sens.find((s) => s.surface_f != null && s.surface_f <= rules.sensors.cold_surface_f);
   return `
     <div class="leg${openLegs[key] ? " open" : ""}">
-      <div class="leg-head" data-open="${i}" data-key="${esc(key)}" role="button" tabindex="0" aria-label="${title.replace(/<[^>]+>/g, "")}, show details">
-        <div class="badge-row">${badge(level === "good" && rep.roadCounts && roadUnverified(rep) ? "goodold" : level || (wx.loading ? "wait" : null))}${hazardLine(hazards)}<span class="chev" aria-hidden="true">›</span></div>
+      <div class="leg-head" data-open="${i}" data-key="${esc(key)}">
+        <div class="badge-row">${badge(level === "good" && rep.roadCounts && roadUnverified(rep) ? "goodold" : level || (wx.loading ? "wait" : null))}${hazardLine(hazards)}<button class="chev" aria-expanded="${!!openLegs[key]}" aria-label="Details for ${title.replace(/<[^>]+>/g, "")}">›</button></div>
         <div class="leg-text"><b>${title}</b><br>
           <span class="quiet">${sub}</span>
           ${extra}

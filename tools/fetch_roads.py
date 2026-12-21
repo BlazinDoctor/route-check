@@ -217,7 +217,7 @@ def trim_camera(feat):
         "region": clean(p.get("Region")),
         "views": [{"name": clean(v.get("Description")),
                    "dir": clean(v.get("Direction")),
-                   "url": v.get("FullPath") or v.get("LinkPath")}
+                   "url": clean(v.get("FullPath")) or clean(v.get("LinkPath"))}
                   for v in p.get("Cameras") or []],
     }
 
