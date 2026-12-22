@@ -687,6 +687,7 @@ function renderPage() {
   const myNote = loadObj("notes")[`${route.id}|${day}`];
   if (myNote) out.push(`<div class="sheet-note">${myNote.split("\n").filter((n) => n.trim()).map((n) => `<div class="day-note">📝 ${linkify(n)}</div>`).join("")}</div>`);
   let tripLevel = null, totalMi = 0, unverified = false, tripCold = null;
+  const whys = [];    // [level, reason] per leg, for the road log
   const tripHazards = new Set();
   const date = pickedDate();
   const isToday = dateKey(date) === dateKey(new Date());
@@ -710,6 +711,8 @@ function renderPage() {
     const level = combine(roadLv(rep), wx.level, sens);
     lift(level);
     if (level === "good" && roadCounts && roadUnverified(rep)) unverified = true;
+    const w = legWhy(level, roadLv(rep), rep, wx, sens);
+    if (w) whys.push([level, `${town.name}: ${w}`]);
     tripCold = coldest(wx);
     // cameras near the day's stores when their spots are known, else around town
     const dayStores = [...storesAt(town.id), ...storesAt(town.id, true)];
@@ -732,6 +735,7 @@ function renderPage() {
       if (r.cold && (!tripCold || r.cold.f < tripCold.f)) tripCold = r.cold;
       r.hazards?.forEach((k) => tripHazards.add(k));
       totalMi += r.miles;
+      if (r.why) whys.push([r.level, r.why]);
       lift(r.level);
       if (r.unverified) unverified = true;
     }
@@ -756,15 +760,18 @@ function renderPage() {
   $("day-maps").innerHTML = wholeDayLinks(route);
   renderRun(route);
   renderLocalTime(route, trip);
-  // usual hours being typed aren't wiped by a background refresh
-  if (timeOpen !== "hours" || $("hours-form")?.dataset.k !== `${route.id}|${day}`) {
+  // times being typed aren't wiped by a background refresh (new road data, weather)
+  const typing = timeOpen === "hours" ? $("hours-form")?.dataset.k === `${route.id}|${day}`
+    : timeOpen ? $("time-form")?.dataset.k === route.id && !timeFormDate : false;
+  if (!typing) {
     $("time-slot").innerHTML = timeOpen === "hours" ? hoursForm(route) : timeOpen ? timeForm(route) : "";
     hookTimeForm(route);
     hookHoursForm(route);
   }
   renderHomeDrive(route, ctx);
   renderHeadsUp(route, tripCold);
-  logSnapshot(route, tripLevel === "good" && unverified ? "goodold" : tripLevel, isToday);
+  logSnapshot(route, tripLevel === "good" && unverified ? "goodold" : tripLevel, isToday,
+    whys.filter(([lv]) => lv === tripLevel).map(([, w]) => w).slice(0, 4));
   hookFolds();
   hookLegCards($("trip"));
   $("edit").onclick = () => { editing = null; sheetEditing = null; showTab("routes"); };
@@ -850,7 +857,9 @@ function legBlock(a, b, i, ctx, extra = "") {
   const legRoads = new Set([...leg.roads, ...rep.segments.filter((x) => x.coverMi >= 1).map((x) => x.road)].map(roadBase).filter(Boolean));
   const cams = roads ? camerasForLeg(leg, roads.cameras, reverse, rules.cameras.near_leg_miles, legRoads, cameraTown) : [];
   const hazards = legHazards(rep, wx, sens, roadCounts);
+  const why = legWhy(level, roadLv(rep), rep, wx, sens);
   return { html: legCard(title, sub, level, rep, wx, sens, i, leg, reverse, cams, extra, hazards), level, miles: leg.miles,
+           why: why && `${towns[a].name}–${towns[b].name}: ${why}`,
            unverified: level === "good" && roadCounts && roadUnverified(rep), cold: coldest(wx), hazards };
 }
 
@@ -907,7 +916,7 @@ const YOU_COLS = [["fine", "Fine"], ["rough", "Rough"], ["bad", "Bad"], ["horrib
 // agrees with either of the app's top two ratings.
 const logDiff = (said, answer) => answer === "stayed" ? Math.min(0, LOG_RANK[said] - 2) : LOG_RANK[said] - LOG_RANK[answer];
 
-function logSnapshot(route, level, isToday) {
+function logSnapshot(route, level, isToday, why = []) {
   if (!isToday || !level) return;
   const now = new Date();
   const k = `${dateKey(now)}|${route.id}`;
@@ -917,7 +926,7 @@ function logSnapshot(route, level, isToday) {
   // keep the morning's last rating: up to noon, or 5 hours into the day when he starts in the night
   const h = loadObj("hours")[`${route.id}|${routeDaysOn(now)[0]}`];
   if (e && now.getHours() >= Math.min(12, h ? +h.start.slice(0, 2) + 5 : 12)) return;
-  log[k] = { date: dateKey(now), route: route.id, day: routeDaysOn(now)[0] || DAYS[now.getDay()], said: level, at: now.toISOString() };
+  log[k] = { date: dateKey(now), route: route.id, day: routeDaysOn(now)[0] || DAYS[now.getDay()], said: level, at: now.toISOString(), ...(why.length ? { why } : {}) };
   saveObj("roadlog", log);
 }
 
@@ -990,7 +999,8 @@ function renderLogTally() {
     <span class="quiet">Green: you agreed. Amber: the app warned more than needed. Red: the roads were worse than it said.</span>
     <details${logListOpen ? " open" : ""}><summary>Show every day</summary><ul class="log-list">${rows.map((e) =>
       `<li>${esc(e.date)} ${DAY_NAMES[e.day] || ""} · route ${esc(e.route)} · app: ${LEVEL[e.said]?.label || e.said}${e.said === "goodold" ? " (old reports)" : ""} · you: ${e.answer === "stayed" ? "too bad to go" : esc(e.answer)}
-       <button class="linkish danger del" data-del="${esc(e.key)}" aria-label="Delete this answer">✕</button></li>`).join("")}</ul></details>`;
+       <button class="linkish danger del" data-del="${esc(e.key)}" aria-label="Delete this answer">✕</button>
+       ${e.why?.length ? `<div class="quiet log-why">Why: ${e.why.map(esc).join("<br>")}</div>` : ""}</li>`).join("")}</ul></details>`;
   const det = el.querySelector("details");
   det.ontoggle = () => { logListOpen = det.open; };
   // answered by mistake (a route he didn't run): take it out
@@ -1032,12 +1042,13 @@ function lastDateFor(d) {
   return y;
 }
 
+let timeFormDate = null;   // a date picked with Edit in the Road log's list of times
 function timeForm(route) {
-  const d0 = offDate || dateKey(lastDateFor(day));
+  const d0 = timeFormDate || offDate || dateKey(lastDateFor(day));
   const k = `${d0}|${route.id}`;
   const e = loadObj("times")[k], r = loadObj("runs")[k];
   const opts = WORK_DAYS.map((d) => `<option value="${d}"${d === (r?.as || day) ? " selected" : ""}>${FULL_DAY[d]}</option>`).join("");
-  return `<div class="time-form" id="time-form">
+  return `<div class="time-form" id="time-form" data-k="${esc(route.id)}">
     <b>Log a run of route ${esc(route.id)}</b>
     <p class="quiet">The date counts as a day you ran it (for weather records). Past days and days coming up both work.
       Times are optional, from leaving the depot to back at the depot.</p>
@@ -1052,7 +1063,7 @@ function timeForm(route) {
     <div class="ed-actions">
       <button class="btn primary" id="t-save">Save</button>
       <button class="btn" id="t-cancel">Cancel</button>
-      ${e || r ? '<button class="linkish danger" id="t-del">Delete this day</button>' : ""}
+      <button class="linkish danger" id="t-del"${e || r ? "" : " hidden"}>Delete this day</button>
     </div>
     <p class="quiet" id="t-msg"></p></div>`;
 }
@@ -1126,7 +1137,18 @@ function hookTimeForm(route) {
     const wd = v ? DAYS[new Date(`${v}T12:00:00`).getDay()] : day;
     $("t-as-wrap").hidden = WORK_DAYS.includes(wd);
   };
-  $("t-date").onchange = showAs; showAs();
+  // another date: show what's saved for it, so a wrong time can be fixed
+  const loadDate = () => {
+    const v = $("t-date").value, k = `${v}|${route.id}`;
+    const e = loadObj("times")[k], r = loadObj("runs")[k];
+    $("t-start").value = e?.start || ""; $("t-end").value = e?.end || "";
+    if (r?.as || e?.day) $("t-as").value = r?.as || e.day;
+    $("t-del").hidden = !(e || r);
+    $("t-msg").textContent = e ? "Saved times for this day are filled in. Change them and save." : "";
+  };
+  $("t-date").onchange = () => { loadDate(); showAs(); }; showAs();
+  if (timeFormDate) loadDate();
+  timeFormDate = null;
   $("t-cancel").onclick = close;
   $("t-save").onclick = () => {
     const date = $("t-date").value, start = $("t-start").value, end = $("t-end").value;
@@ -1151,7 +1173,7 @@ function hookTimeForm(route) {
     renderTimesList(); renderDays();
     close();
   };
-  if ($("t-del")) $("t-del").onclick = () => {
+  $("t-del").onclick = () => {
     const k = `${$("t-date").value}|${route.id}`;
     const times = loadObj("times"); delete times[k]; saveObj("times", times);
     const runs = loadObj("runs"); delete runs[k]; saveObj("runs", runs);
@@ -1168,7 +1190,17 @@ function renderTimesList() {
   const best = {};
   for (const e of rows) { const k = `${e.route}|${e.day}`; if (!best[k] || e.mins < best[k].mins) best[k] = e; }
   el.innerHTML = `<details><summary>${rows.length} time${rows.length > 1 ? "s" : ""} logged</summary><ul class="log-list">${rows.map((e) =>
-    `<li>${esc(e.date)} ${DAY_NAMES[e.day]} · route ${esc(e.route)} · ${e.start}–${e.end} · ${fmtMins(e.mins)}${best[`${e.route}|${e.day}`] === e ? " 🏆" : ""}</li>`).join("")}</ul></details>`;
+    `<li>${esc(e.date)} ${DAY_NAMES[e.day]} · route ${esc(e.route)} · ${hour12(e.start)}–${hour12(e.end)} · ${fmtMins(e.mins)}${best[`${e.route}|${e.day}`] === e ? " 🏆" : ""}
+     <button class="linkish" data-tedit="${esc(e.date)}|${esc(e.route)}">✎ Edit</button></li>`).join("")}</ul></details>`;
+  // opens "Log a run" on the Roads tab with that day's times filled in
+  for (const b of el.querySelectorAll("[data-tedit]")) b.onclick = () => {
+    const [date, routeId] = b.dataset.tedit.split("|");
+    if (!routes.some((r) => r.id === routeId)) return;
+    if ($("route").value !== routeId) { $("route").value = routeId; $("route").onchange(); }
+    timeFormDate = date; timeOpen = true; $("time-slot").innerHTML = "";
+    render(); showTab("roads");
+    $("time-form")?.scrollIntoView({ block: "center" });
+  };
 }
 
 // ---------- heads-up boxes (cold, storm this week) ----------
@@ -1357,6 +1389,20 @@ function renderHomePicker() {
   const cur = store("home") || "";
   sel.innerHTML = `<option value="">Not set</option>` + hubs.map((t) => `<option value="${t.id}"${t.id === cur ? " selected" : ""}>${esc(t.name)}</option>`).join("");
   sel.onchange = () => { store("home", sel.value); render(); };
+}
+
+// Why a leg got its level, in a few words, for the road log ("wind: gusts to 38 mph…").
+function legWhy(level, roadLevel, rep, wx, sens) {
+  if (!level || level === "good") return null;
+  const out = [];
+  if (roadLevel === level) {
+    const s = rep.segments.find((x) => x.level === level);
+    if (s) out.push(`road report: ${condText(s)} on ${s.road}`);
+  }
+  if (wx.level === level && wx.why) out.push(`weather: ${wx.why}`);
+  const sn = sens.find((x) => x.level === level);
+  if (sn) out.push(`sensor: ${sn.why}`);
+  return out.join("; ") || null;
 }
 
 // Leg level: the worst of road reports, weather and pavement sensors.
