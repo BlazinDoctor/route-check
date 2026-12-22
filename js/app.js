@@ -1247,8 +1247,7 @@ function renderHeadsUp(route, tripCold, coldWarn) {
     parts.push(`<div class="headsup red cold-warn">
       <b>🥶 Extreme Cold Warning${coldWarn.place ? ` at ${esc(coldWarn.place)}` : ""}${until}</b>
       ${tripCold ? `<div>Wind chill down to <b>${tripCold.f}°F</b> near ${esc(tripCold.place)} around ${t(tripCold.t)}.</div>` : ""}
-      <div>Bare skin can get frostbite in minutes, and fingers and toes go first. A breakdown or slide-off can turn dangerous fast.</div>
-      <div>Cover all skin when you're out of the truck, keep the tank above half, have your winter kit and spare gloves, and keep your phone charged.</div></div>`);
+      <div>Frostbite on exposed skin in as little as 10 minutes. Cover exposed skin and carry your winter kit.</div></div>`);
   }
   const ask = logQuestion(route);
   if (ask) parts.push(ask);
