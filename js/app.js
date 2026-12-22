@@ -741,6 +741,13 @@ function renderPage() {
     }
   }
 
+  // cold warnings don't change the rating; they get their own box at the top
+  const coldZones = new Map();
+  for (const id of trip) { const p = townPoint(towns[id]); if (p) for (const z of [p.zone, p.county]) if (z && !coldZones.has(z)) coldZones.set(z, towns[id].name); }
+  const coldHit = roadCounts ? (alerts || []).find((a) => (rules.cold.alerts || []).includes(a.event)
+    && a.ugc.some((u) => coldZones.has(u)) && Date.parse(a.onset || 0) <= win.to && (a.ends ? Date.parse(a.ends) : Infinity) >= win.from) : null;
+  const coldWarn = coldHit ? { ...coldHit, place: coldZones.get(coldHit.ugc.find((u) => coldZones.has(u))) } : null;
+  if (coldWarn) tripHazards.add("cold");
   const winText = (isToday && win.from <= Date.now() ? `now until ${hourLabel(win.to, hours)}` : `${hourLabel(win.from, hours)}–${hourLabel(win.to, hours)}`) + (hours && hourLabel(win.to, hours) === hour12(hours.end) ? " (your hours)" : "");
   const wd = DAYS[date.getDay()], foldable = out.some((h) => h.includes("stops-fold"));
   $("trip").innerHTML = `
@@ -769,7 +776,7 @@ function renderPage() {
     hookHoursForm(route);
   }
   renderHomeDrive(route, ctx);
-  renderHeadsUp(route, tripCold);
+  renderHeadsUp(route, tripCold, coldWarn);
   logSnapshot(route, tripLevel === "good" && unverified ? "goodold" : tripLevel, isToday,
     whys.filter(([lv]) => lv === tripLevel).map(([, w]) => w).slice(0, 4));
   hookFolds();
@@ -902,7 +909,8 @@ function coldest(wx) {
 
 // ---------- how-did-it-go log ----------
 // "roadlog": { "2026-12-07|3164": { date, route, day, said, answer } }
-// said: the trip's rating the last time it was checked that morning (see logSnapshot).
+// said: the trip's rating the last time it was checked during the usual hours (see logSnapshot);
+// first: { said, at } from the first check that day.
 // answer: fine / rough / bad / horrible from the driver after the drive, compared to tune the rules;
 // "stayed" = too bad to go (rated, but not a day he ran); "notme" = didn't run it (not rated, not run;
 // "skip" is the same thing from before that button was removed).
@@ -923,10 +931,15 @@ function logSnapshot(route, level, isToday, why = []) {
   const log = loadObj("roadlog");
   const e = log[k];
   if (e?.answer) return;
-  // keep the morning's last rating: up to noon, or 5 hours into the day when he starts in the night
+  // the last check before the end of the usual hours (5 PM if none are set) is what counts, so an
+  // early forecast that cleared up doesn't stick; the first check of the day is kept to show beside it
   const h = loadObj("hours")[`${route.id}|${routeDaysOn(now)[0]}`];
-  if (e && now.getHours() >= Math.min(12, h ? +h.start.slice(0, 2) + 5 : 12)) return;
-  log[k] = { date: dateKey(now), route: route.id, day: routeDaysOn(now)[0] || DAYS[now.getDay()], said: level, at: now.toISOString(), ...(why.length ? { why } : {}) };
+  const hr = (s) => +s.slice(0, 2) + +s.slice(3, 5) / 60;
+  const end = h ? hr(h.end) + (hr(h.end) <= hr(h.start) ? 24 : 0) : 17;
+  if (e && now.getHours() + now.getMinutes() / 60 >= end) return;
+  const first = e ? e.first || { said: e.said, at: e.at } : null;
+  log[k] = { date: dateKey(now), route: route.id, day: routeDaysOn(now)[0] || DAYS[now.getDay()], said: level, at: now.toISOString(),
+    ...(first ? { first } : {}), ...(why.length ? { why } : {}) };
   saveObj("roadlog", log);
 }
 
@@ -998,7 +1011,7 @@ function renderLogTally() {
     </table>
     <span class="quiet">Green: you agreed. Amber: the app warned more than needed. Red: the roads were worse than it said.</span>
     <details${logListOpen ? " open" : ""}><summary>Show every day</summary><ul class="log-list">${rows.map((e) =>
-      `<li>${esc(e.date)} ${DAY_NAMES[e.day] || ""} · route ${esc(e.route)} · app: ${LEVEL[e.said]?.label || e.said}${e.said === "goodold" ? " (old reports)" : ""} · you: ${e.answer === "stayed" ? "too bad to go" : esc(e.answer)}
+      `<li>${esc(e.date)} ${DAY_NAMES[e.day] || ""} · route ${esc(e.route)} · app: ${LEVEL[e.said]?.label || e.said}${e.said === "goodold" ? " (old reports)" : ""}${e.first && e.first.said !== e.said ? ` <span class="quiet">(earlier: ${LEVEL[e.first.said]?.label || e.first.said} at ${hour12(new Date(e.first.at).toTimeString().slice(0, 5))})</span>` : ""} · you: ${e.answer === "stayed" ? "too bad to go" : esc(e.answer)}
        <button class="linkish danger del" data-del="${esc(e.key)}" aria-label="Delete this answer">✕</button>
        ${e.why?.length ? `<div class="quiet log-why">Why: ${e.why.map(esc).join("<br>")}</div>` : ""}</li>`).join("")}</ul></details>`;
   const det = el.querySelector("details");
@@ -1223,15 +1236,25 @@ function weekPoints(route) {
 
 const stormOpen = new Set();     // days whose "See affected towns" list is open
 
-function renderHeadsUp(route, tripCold) {
+function renderHeadsUp(route, tripCold, coldWarn) {
   const box = $("heads-up");
   const parts = [];
-  const ask = logQuestion(route);
-  if (ask) parts.push(ask);
   const t = (ms) => new Date(ms).toLocaleTimeString([], { hour: "numeric" });
 
-  // dangerous cold on the drive
-  if (tripCold && tripCold.f <= rules.cold.warn_f) {
+  // an official cold warning goes first, above everything else
+  if (coldWarn) {
+    const until = coldWarn.ends ? ` until ${new Date(coldWarn.ends).toLocaleDateString([], { weekday: "short" })} ${t(Date.parse(coldWarn.ends))}` : "";
+    parts.push(`<div class="headsup red cold-warn">
+      <b>🥶 Extreme Cold Warning${coldWarn.place ? ` at ${esc(coldWarn.place)}` : ""}${until}</b>
+      ${tripCold ? `<div>Wind chill down to <b>${tripCold.f}°F</b> near ${esc(tripCold.place)} around ${t(tripCold.t)}.</div>` : ""}
+      <div>Bare skin can get frostbite in minutes, and fingers and toes go first. A breakdown or slide-off can turn dangerous fast.</div>
+      <div>Cover all skin when you're out of the truck, keep the tank above half, have your winter kit and spare gloves, and keep your phone charged.</div></div>`);
+  }
+  const ask = logQuestion(route);
+  if (ask) parts.push(ask);
+
+  // dangerous cold on the drive (the warning box above already says it)
+  if (!coldWarn && tripCold && tripCold.f <= rules.cold.warn_f) {
     const danger = tripCold.f <= rules.cold.danger_f;
     parts.push(`<div class="headsup ${danger ? "red" : "amber"}">
       <b>🥶 ${danger ? "Dangerous cold" : "Bitter cold"}: wind chill down to ${tripCold.f}°F</b> near ${esc(tripCold.place)} around ${t(tripCold.t)}.
@@ -1255,7 +1278,7 @@ function renderHeadsUp(route, tripCold) {
     && a.ugc.some((u) => zones.has(u)) && Date.parse(a.onset || 0) < Date.now() + 7 * 86400000);
   if (days.length || warns.length) {
     const dayName = (d) => d.toLocaleDateString([], { weekday: "long" });
-    const blow = rules.weather.blowing_snow_gust_mph;
+    const blow = rules.storm.gust_mph ?? rules.weather.blowing_snow_gust_mph;
     const inch = (v) => (v < 0.1 ? "none" : v < 1 ? "under 1\"" : `${Math.round(v)}"`);
     let sure = warns.length > 0;
     const lines = [

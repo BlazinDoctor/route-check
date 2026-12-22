@@ -175,14 +175,16 @@ function rateHour(hours, i, rules, heading) {
   const h = hours[i], w = rules;
   const p = precip(h, w);
   const near = (n) => hours.slice(Math.max(0, i - 6), i + 7);
-  const snowNear = near().some((x) => precip(x, w).snow);
+  const trace = (h.snow ?? 0) < w.trace_snow_in;     // a dusting, or "snow" in the words with no real amount
+  const snowNear = p.snow || near().some((x) => (x.snow ?? 0) >= w.trace_snow_in);
   const rainBefore = hours.slice(Math.max(0, i - 6), i).some((x) => precip(x, w).rain);
   const gust = Math.round(h.gust ?? 0), temp = Math.round(h.temp ?? 99);
 
   if (p.freezing) return { level: "bad", why: "freezing rain", kinds: ["ice"] };
   const side = windSide(h.dir, heading);
   if (gust >= w.blowing_snow_gust_mph && snowNear) return { level: "bad", why: `gusts to ${gust} mph${side} with snow, blowing snow likely`, kinds: ["snow", "wind"] };
-  if (p.snow && temp <= w.snow_rain_temp_f) return { level: "caution", why: `snow, ${temp}°F`, kinds: gust >= w.gust_caution_mph ? ["snow", "wind"] : ["snow"] };
+  if (p.snow && temp <= w.snow_rain_temp_f && !trace) return { level: "caution", why: `snow, ${temp}°F`, kinds: gust >= w.trace_snow_wind_mph ? ["snow", "wind"] : ["snow"] };
+  if (p.snow && temp <= w.snow_rain_temp_f && gust >= w.trace_snow_wind_mph) return { level: "caution", why: `light snow with gusts to ${gust} mph${side}`, kinds: ["snow", "wind"] };
   if (p.rain && temp <= w.snow_rain_temp_f) return { level: "caution", why: `rain at ${temp}°F`, kinds: gust >= w.gust_caution_mph ? ["rain", "wind"] : ["rain"] };
   if (gust >= w.gust_caution_mph) return { level: "caution", why: `gusts to ${gust} mph${side}`, kinds: ["wind"] };
   if (temp <= 32 && rainBefore) return { level: "caution", why: `${temp}°F after rain, wet roads may freeze`, kinds: ["ice"] };
@@ -227,6 +229,7 @@ export function weatherForLeg(leg, grids, alerts, win, rules, placeName) {
       snow: Math.round(snowTotal * 10) / 10,
       pop: pops.length ? Math.max(...pops) : 0,
       place: placeName(pt), cold,
+      dust: inWin.some(([h]) => precip(h, w).snow && (h.temp ?? 99) <= w.snow_rain_temp_f),
     };
     points.push(info);
     if (LEVELS.indexOf(pl) > LEVELS.indexOf(level)) { level = pl; worst = info; }
@@ -258,7 +261,7 @@ export function weatherForLeg(leg, grids, alerts, win, rules, placeName) {
     if (ok.length) {
       const lo = Math.min(...ok.map((p) => p.lo)), hi = Math.max(...ok.map((p) => p.hi));
       const gust = Math.max(...ok.map((p) => p.gust));
-      why = `${lo === hi ? lo : `${lo}–${hi}`}°F, gusts to ${gust} mph, no snow or ice expected`;
+      why = `${lo === hi ? lo : `${lo}–${hi}`}°F, gusts to ${gust} mph, ${ok.some((p) => p.dust) ? "only a dusting of snow" : "no snow or ice expected"}`;
     }
   }
   const missing = points.filter((p) => p.missing).length;
@@ -324,7 +327,7 @@ export function alertKinds(event) {
 // precipitation. A day is kept if any grid crosses a storm line.
 // Returns [{ date, grids: [{ grid, snow, ice, gust, gustSnow, pop, hit }] }].
 export function weekStorms(grids, keys, rules) {
-  const r = rules.storm, blow = rules.weather.blowing_snow_gust_mph;
+  const r = rules.storm, blow = r.gust_mph ?? rules.weather.blowing_snow_gust_mph;
   const days = new Map();
   const start = new Date(); start.setHours(0, 0, 0, 0);
   const end = start.getTime() + 7 * 86400000;           // today and the next 6 days
