@@ -88,7 +88,7 @@ Promise.all(["legs", "towns", "routes", "stores", "depots", "drive-lines"].map((
     const depots = Object.fromEntries((depotsJ.depots || []).map((d) => [d.hub, [d.lat, d.lon]]));
     const routes = routesJ.routes;
     const sel = document.getElementById("route"), daysBox = document.getElementById("days");
-    sel.innerHTML = `<option value="">All routes</option>` +
+    sel.innerHTML = `<option value="">All routes · towns</option><option value="*">All routes · detailed</option>` +
       routes.map((r) => `<option value="${r.id}">${r.id} · ${esc(towns[r.hub]?.name || r.hub)}</option>`).join("");
     const daysOf = (r) => DAYS.filter((d) => r.stores?.[d]?.length || r.trips?.[d]);
 
@@ -163,11 +163,61 @@ Promise.all(["legs", "towns", "routes", "stores", "depots", "drive-lines"].map((
         for (const p of leg.points) L.circleMarker([p.lat, p.lon], { radius: 2.5, color: "#4caf7a", fillOpacity: 1, weight: 1 }).addTo(layer);
       }
       map.setView([47.6, -100.6], 7);
-      info.innerHTML = `Pick a route to see each day's stops on the roads. <span class="quiet">Here: town-to-town roads; tap one for its miles. Dots are weather check points.</span>`;
+      info.innerHTML = `Pick a route to see each day's stops on the roads, or "All routes · detailed" for every store. <span class="quiet">Here: town-to-town roads; tap one for its miles. Dots are weather check points.</span>`;
+    }
+
+    // Every route and day at once, store by store on the roads, one color per hub.
+    // Tap a road to see which routes and days drive it, or a dot for the store.
+    const HUB_COLORS = ["#5b9cf5", "#4caf7a", "#d9a441", "#c77dd8", "#e06c6c", "#4cc3c7", "#f0a35e", "#9ccc65"];
+    function showAllDetailed() {
+      layer.clearLayers();
+      const hubs = [...new Set(routes.map((r) => r.hub))];
+      const color = (hub) => HUB_COLORS[hubs.indexOf(hub) % HUB_COLORS.length];
+      const roads = new Map(), spots = new Map(), all = [];
+      for (const r of routes) for (const d of daysOf(r)) {
+        const { stops } = stopsFor(r, d);
+        const depot = depots[r.hub] || [towns[r.hub].lat, towns[r.hub].lon];
+        const seq = [depot, ...stops.map((x) => x.at), depot];
+        const use = `${r.id} ${NAMES[d]}`;
+        for (let i = 1; i < seq.length; i++) {
+          const a = seq[i - 1], b = seq[i];
+          if (ll(a) === ll(b)) continue;
+          const k = [ll(a), ll(b)].sort().join("|");
+          if (!roads.has(k)) {
+            const enc = lines[`${ll(a)}>${ll(b)}`] || lines[`${ll(b)}>${ll(a)}`];
+            roads.set(k, { pts: enc ? decode(enc) : [a, b], exact: !!enc, hub: r.hub, uses: new Set() });
+          }
+          roads.get(k).uses.add(use);
+        }
+        for (const x of stops) {
+          const k = ll(x.at);
+          if (!spots.has(k)) spots.set(k, { ...x, uses: new Set() });
+          spots.get(k).uses.add(use);
+          all.push(x.at);
+        }
+      }
+      for (const rd of roads.values()) {
+        const line = L.polyline(rd.pts, { color: color(rd.hub), weight: 4, opacity: .8, ...(rd.exact ? {} : { dashArray: "6 8" }) }).addTo(layer);
+        line.on("click", () => { info.innerHTML = `<b>${towns[rd.hub]?.name} routes</b><br><span class="quiet">Driven on: ${[...rd.uses].join(", ")}</span>`; });
+      }
+      for (const x of spots.values()) {
+        L.circleMarker(x.at, { radius: 4, color: "#0d1117", fillColor: "#e6e8eb", fillOpacity: 1, weight: 1.5 })
+          .bindTooltip(`${esc(x.name)}${x.num && !String(x.name).includes("#") ? ` #${x.num}` : ""} · ${esc(x.town)}<br><span>${[...x.uses].join(", ")}</span>`).addTo(layer);
+      }
+      for (const h of hubs) {
+        const at = depots[h]; if (!at) continue;
+        L.marker(at, { icon: L.divIcon({ className: "", html: `<div class="depot">🏭</div>`, iconSize: [22, 22] }) }).bindTooltip(`${towns[h]?.name} depot`).addTo(layer);
+        all.push(at);
+      }
+      map.fitBounds(L.latLngBounds(all), { paddingTopLeft: [20, 90], paddingBottomRight: [20, 90] });
+      info.innerHTML = `<b>All routes, store by store</b> · ${spots.size} stops
+        <br><span class="quiet">One color per depot. Zoom in for the in-town roads. Tap a road for the routes that drive it, or a dot for the store.</span>
+        <div>${hubs.map((h) => `<span style="white-space:nowrap"><span style="color:${color(h)}">■</span> ${esc(towns[h]?.name)}</span>`).join(" · ")}</div>`;
     }
 
     function pick(id, d) {
       sel.value = id || "";
+      if (id === "*") { daysBox.innerHTML = ""; showAllDetailed(); return; }
       const r = routes.find((x) => x.id === id);
       if (!r) { daysBox.innerHTML = ""; showAll(); return; }
       const days = daysOf(r);
