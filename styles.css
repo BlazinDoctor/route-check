@@ -186,6 +186,13 @@ input[type="text"] {
 .store-list { list-style: none; margin: .25rem 0 0; padding: 0 0 0 .7rem; border-left: 2px solid var(--border); }
 .store-list li { padding: .12rem 0; }
 .store-note { color: var(--quiet); font-size: .85rem; }
+.store-daynote, .run-daynote { background: #3a2f12; border: 1px solid #8a6d26; color: #f3dfa6; border-radius: .4rem;
+  padding: .2rem .45rem; margin: .2rem 0; font-size: .9rem; }
+.run-daynote { font-weight: 600; font-size: 1rem; }
+#dnote-form select, #dnote-form textarea { width: 100%; font: inherit; color: var(--text); background: var(--bg);
+  border: 1px solid var(--border); border-radius: .4rem; padding: .4rem; box-sizing: border-box; }
+#dnote-form textarea { margin-top: .4rem; }
+.dn-head { display: block; margin-top: .6rem; }
 .run-pull { color: var(--quiet); font-size: .85rem; }
 /* store note: always two lines tall, so the bar never changes size */
 .run-note { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;

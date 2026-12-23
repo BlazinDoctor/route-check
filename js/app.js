@@ -576,7 +576,7 @@ function renderDark(hub) {
   const t = (ms) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   const at = store("useLoc") === "1" ? ` in ${hub.name}` : "";
   el.textContent = {
-    night: () => `☾ Dark${at} until ${t(sky.light)} · sunrise ${t(sky.rise)}`,
+    night: () => `🌙 Dark${at} until ${t(sky.light)} · sunrise ${t(sky.rise)}`,
     dawn: () => `🌅 Getting light${at} · sunrise ${t(sky.rise)}`,
     day: () => `☀️ Light${at} until ${t(sky.dark)} · sunset ${t(sky.set)}`,
     dusk: () => `🌇 Getting dark${at} · fully dark ${t(sky.dark)}`,
@@ -634,8 +634,10 @@ function renderLocalTime(route, trip) {
     text += ` · ${esc(towns[id].name)} is on ${ZONE_NAME[tz] || "another"} time: ${clockIn(tz)}`;
   }
   $("local-time").innerHTML = `<span>${text}</span> <button class="linkish time-link" id="time-log">⏱ Log a run</button>
-    <button class="linkish time-link" id="hours-open">🕒 ${hoursText(route.id, day) || "Set my usual hours"}</button>`;
+    <button class="linkish time-link" id="hours-open">🕒 ${hoursText(route.id, day) || "Set my usual hours"}</button>
+    <button class="linkish time-link" id="dnote-open">📌 Store note for a day</button>`;
   $("hours-open").onclick = () => { timeOpen = "hours"; render(); };
+  $("dnote-open").onclick = () => { timeOpen = "dnote"; dnoteFor = null; render(); };
   const open = $("time-log");
   if (open) open.onclick = () => { timeOpen = true; render(); };
 }
@@ -769,11 +771,13 @@ function renderPage() {
   renderLocalTime(route, trip);
   // times being typed aren't wiped by a background refresh (new road data, weather)
   const typing = timeOpen === "hours" ? $("hours-form")?.dataset.k === `${route.id}|${day}`
+    : timeOpen === "dnote" ? $("dnote-form")?.dataset.k === route.id && !dnoteFor
     : timeOpen ? $("time-form")?.dataset.k === route.id && !timeFormDate : false;
   if (!typing) {
-    $("time-slot").innerHTML = timeOpen === "hours" ? hoursForm(route) : timeOpen ? timeForm(route) : "";
+    $("time-slot").innerHTML = timeOpen === "hours" ? hoursForm(route) : timeOpen === "dnote" ? dnoteForm(route) : timeOpen ? timeForm(route) : "";
     hookTimeForm(route);
     hookHoursForm(route);
+    hookDnoteForm(route);
   }
   renderHomeDrive(route, ctx);
   renderHeadsUp(route, tripCold, coldWarn);
@@ -1081,7 +1085,119 @@ function timeForm(route) {
     <p class="quiet" id="t-msg"></p></div>`;
 }
 
-let timeOpen = false;     // true: the log-a-run form; "hours": the usual-hours form
+let timeOpen = false;     // true: the log-a-run form; "hours": the usual-hours form; "dnote": a store note for one day
+
+// ---------- store notes for one day ----------
+// "dayNotes": { "2026-12-23|bismarck|Target": { text, route, at } }. Shown at the top on that date,
+// under the store in the list and in the GO bar. Can be set months ahead; deleted a week after the date.
+const DNOTE_MAX = 200;
+let dnoteFor = null;      // { date, key } to open the form on (from the list's ✎)
+const dayNote = (date, key) => loadObj("dayNotes")[`${date}|${key}`] || null;
+
+// The notes for a date: the day's stores first (in driving order), then this route's notes for
+// stores that aren't on the day's list (moved or taken off).
+function dayNotesFor(route, date) {
+  const all = loadObj("dayNotes"), out = [], seen = new Set();
+  for (const s of dayRun) {
+    const n = all[`${date}|${s.key}`];
+    if (n && !seen.has(s.key)) { seen.add(s.key); out.push({ ...n, name: s.name, onDay: true }); }
+  }
+  for (const [k, n] of Object.entries(all)) {
+    const [d, ...rest] = k.split("|"), key = rest.join("|");
+    if (d === date && n.route === route.id && !seen.has(key)) out.push({ ...n, name: storeLabel(key), onDay: false });
+  }
+  return out;
+}
+const storeLabel = (key) => { const [t, ...n] = key.split("|"); return `${n.join("|")} · ${towns[t]?.name || t}`; };
+
+// Every store this route stops at on any of its days, for the form's picker.
+function routeStoreKeys(route) {
+  const keys = new Map();
+  for (const d of daysOf(route)) for (const t of townsForDay(route, d)) for (const s of t.stores) {
+    const k = `${t.id}|${s.known || s.name}`;
+    if (!keys.has(k)) keys.set(k, `${s.name} · ${towns[t.id]?.name || t.id}`);
+  }
+  return [...keys].sort((a, b) => a[1].localeCompare(b[1]));
+}
+
+function dnoteForm(route) {
+  const today = dateKey(new Date());
+  const date = dnoteFor?.date || dateKey(pickedDate());
+  const stores = routeStoreKeys(route);
+  const runIdx = loadObj("run")[`${route.id}|${day}`];
+  const pick = dnoteFor?.key || (runIdx?.date === today && dayRun[runIdx.i]?.key) || dayRun[0]?.key || stores[0]?.[0];
+  if (pick && !stores.some(([k]) => k === pick)) stores.unshift([pick, storeLabel(pick)]);
+  const all = loadObj("dayNotes");
+  const mine = Object.entries(all).filter(([k, n]) => n.route === route.id && k.slice(0, 10) >= today).sort(([a], [b]) => a.localeCompare(b));
+  const when = (d) => new Date(`${d}T12:00:00`).toLocaleDateString([], { weekday: "short", month: "numeric", day: "numeric" });
+  return `<div class="time-form" id="dnote-form" data-k="${esc(route.id)}">
+    <b>Store note for one day</b>
+    <p class="quiet">Shows at the top on that day, under the store, and on the GO screen when you get there. Set it as far ahead as you like; it's deleted a week after the date.</p>
+    <label class="field" for="dn-store">Store</label>
+    <select id="dn-store">${stores.map(([k, l]) => `<option value="${esc(k)}"${k === pick ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>
+    <div class="time-row"><label>Date <input type="date" id="dn-date" min="${today}" value="${date}"></label></div>
+    <textarea id="dn-text" rows="3" maxlength="${DNOTE_MAX}" placeholder="Don't need: honey wheat, whole wheat, hot dog buns" aria-label="Note"></textarea>
+    <div class="ed-actions">
+      <button class="btn primary" id="dn-save">Save</button>
+      <button class="btn" id="dn-cancel">Cancel</button>
+      <button class="linkish danger" id="dn-del" hidden>Delete</button>
+      <span class="quiet" id="dn-left"></span>
+    </div>
+    <p class="quiet" id="dn-msg"></p>
+    ${mine.length ? `<b class="dn-head">Coming up on route ${esc(route.id)}</b><ul class="log-list">${mine.map(([k, n]) => {
+      const d = k.slice(0, 10), key = k.slice(11);
+      return `<li>${when(d)} · ${esc(storeLabel(key))}: ${esc(n.text)} <button class="linkish" data-dnedit="${esc(k)}">✎</button></li>`;
+    }).join("")}</ul>` : ""}</div>`;
+}
+
+function hookDnoteForm(route) {
+  if (!$("dnote-form")) return;
+  dnoteFor = null;
+  const close = () => { timeOpen = false; render(); };
+  const t = $("dn-text"), left = () => { $("dn-left").textContent = `${DNOTE_MAX - t.value.length} left`; };
+  const k = () => `${$("dn-date").value}|${$("dn-store").value}`;
+  const load = () => {
+    const n = loadObj("dayNotes")[k()];
+    t.value = n?.text || "";
+    $("dn-del").hidden = !n;
+    $("dn-msg").textContent = n ? "There's already a note for this store on this day. Change it and save." : "";
+    left();
+  };
+  load();
+  t.oninput = left;
+  $("dn-store").onchange = load;
+  $("dn-date").onchange = load;
+  $("dn-cancel").onclick = close;
+  $("dn-save").onclick = () => {
+    const date = $("dn-date").value, text = t.value.replace(/\s+/g, " ").trim().slice(0, DNOTE_MAX);
+    if (!date) { $("dn-msg").textContent = "Pick a date."; return; }
+    if (date < dateKey(new Date())) { $("dn-msg").textContent = "That day has already gone by."; return; }
+    const all = loadObj("dayNotes");
+    if (text) all[k()] = { text, route: route.id, at: new Date().toISOString() }; else delete all[k()];
+    saveObj("dayNotes", all);
+    close();
+  };
+  $("dn-del").onclick = () => { const all = loadObj("dayNotes"); delete all[k()]; saveObj("dayNotes", all); close(); };
+  for (const b of $("dnote-form").querySelectorAll("[data-dnedit]")) b.onclick = () => {
+    const kk = b.dataset.dnedit;
+    dnoteFor = { date: kk.slice(0, 10), key: kk.slice(11) };
+    $("time-slot").innerHTML = dnoteForm(route);
+    hookDnoteForm(route);
+    $("dn-text").focus();
+  };
+}
+
+// One-day route changes and one-day store notes are deleted a week after their date,
+// so they can still be looked at that week but don't pile up.
+function tidyOld() {
+  const cutoff = dateKey(new Date(Date.now() - 7 * 86400000));
+  const notes = loadObj("dayNotes"), once = loadObj("once");
+  let a = false, b = false;
+  for (const k of Object.keys(notes)) if (k.slice(0, 10) < cutoff) { delete notes[k]; a = true; }
+  for (const [k, e] of Object.entries(once)) if (e?.date && e.date < cutoff) { delete once[k]; b = true; }
+  if (a) saveObj("dayNotes", notes);
+  if (b) saveObj("once", once);
+}
 
 // ---------- usual hours ----------
 // "hours": { "3899|mon": { start: "07:00", end: "15:00" } } — when he normally works that
@@ -1248,6 +1364,13 @@ function renderHeadsUp(route, tripCold, coldWarn) {
       <b>🥶 Extreme Cold Warning${coldWarn.place ? ` at ${esc(coldWarn.place)}` : ""}${until}</b>
       ${tripCold ? `<div>Wind chill down to <b>${tripCold.f}°F</b> near ${esc(tripCold.place)} around ${t(tripCold.t)}.</div>` : ""}
       <div>Frostbite on exposed skin in as little as 10 minutes. Cover exposed skin and carry your winter kit.</div></div>`);
+  }
+  // store notes for the day being looked at
+  const notes = dayNotesFor(route, dateKey(pickedDate()));
+  if (notes.length) {
+    const d = pickedDate();
+    parts.push(`<div class="headsup amber daynotes"><b>📌 ${notes.length === 1 ? "Note" : `${notes.length} notes`} for ${dateKey(d) === dateKey(new Date()) ? "today" : d.toLocaleDateString([], { weekday: "short", month: "numeric", day: "numeric" })}</b>
+      ${notes.map((n) => `<div><b>${esc(n.name)}</b>${n.onDay ? "" : ' <span class="quiet">(not on this day\'s list)</span>'}: ${esc(n.text)}</div>`).join("")}</div>`);
   }
   const ask = logQuestion(route);
   if (ask) parts.push(ask);
@@ -1710,7 +1833,7 @@ function renderRoutesTab(msg = "") {
         <li class="fixed"><span>Back to ${esc(hub.name)}</span></li>
       </ol>
       <label class="field" for="add-town">Add a store or town</label>
-      <input id="add-town" type="search" placeholder="Type a store or town name" autocomplete="off" enterkeyhint="search">
+      <input id="add-town" type="search" placeholder="Store name, store number or town" autocomplete="off" enterkeyhint="search">
       <div id="matches" class="matches"></div>
       <div class="field-label">4. Save it</div>
       ${bySheet ? `<p class="quiet">This route has a saved route sheet for ${full}. To change every ${full}, edit the route sheet below.</p>` : ""}
@@ -1767,9 +1890,10 @@ function renderRoutesTab(msg = "") {
     if (!q) { $("matches").innerHTML = ""; return; }
     // stores with a pin (this route's towns first), then towns
     const mine = new Set([route.hub, ...routeTownIds(route)]);
-    const words = q.split(/\s+/);
-    const stores = Object.keys(storeSpots).map((k) => { const [t, n] = [k.slice(0, k.indexOf("|")), k.slice(k.indexOf("|") + 1)]; return { t, n }; })
-      .filter((x) => towns[x.t] && words.every((w) => `${x.n} ${towns[x.t].name}`.toLowerCase().includes(w)))
+    const words = q.replace(/#/g, " ").split(/\s+/).filter(Boolean);
+    // the store number counts too ("dollar general 20332", "20332")
+    const stores = Object.keys(storeSpots).map((k) => { const [t, n] = [k.slice(0, k.indexOf("|")), k.slice(k.indexOf("|") + 1)]; return { t, n, num: storeSpots[k].num }; })
+      .filter((x) => towns[x.t] && words.every((w) => `${x.n} ${towns[x.t].name} ${x.num || ""}`.toLowerCase().includes(w)))
       .filter((x) => !s.some((e) => e.t === x.t && (e.k || e.n) === x.n))
       .sort((a, b) => (mine.has(b.t) - mine.has(a.t)) || a.n.localeCompare(b.n))
       .slice(0, 8);
@@ -1779,7 +1903,7 @@ function renderRoutesTab(msg = "") {
                       || (b.known - a.known) || a.name.localeCompare(b.name))
       .slice(0, 4);
     $("matches").innerHTML = stores.length || tl.length
-      ? stores.map((x) => `<button class="match" data-st="${esc(x.t)}|${esc(x.n)}">${esc(x.n)} <span class="quiet">· ${esc(towns[x.t].name)}</span></button>`).join("")
+      ? stores.map((x) => `<button class="match" data-st="${esc(x.t)}|${esc(x.n)}">${esc(x.n)}${x.num && !x.n.includes(`#${x.num}`) ? ` <span class="quiet">#${esc(x.num)}</span>` : ""} <span class="quiet">· ${esc(towns[x.t].name)}</span></button>`).join("")
         + tl.map((t) => `<button class="match" data-add="${t.id}">${esc(t.name)}${t.state !== "ND" ? `, ${t.state}` : ""} <span class="quiet">· town only</span></button>`).join("")
       : '<p class="quiet">No store or town by that name.</p>';
     // a new stop goes right after the last stop in the same town, else at the end
@@ -1927,6 +2051,7 @@ function renderRun(route, force = false) {
   box.innerHTML = `
     <div class="run-name">${s ? esc(s.name).replace(/(\([^)]*\))$/, "<small>$1</small>") : "All stops done"}</div>
     <div class="run-pull">${s?.pull || "&nbsp;"}</div>
+    ${s && dayNote(dateKey(pickedDate()), s.key) ? `<div class="run-daynote">📌 ${esc(dayNote(dateKey(pickedDate()), s.key).text)}</div>` : ""}
     ${s && noteOpen === s.key ? `<div class="run-note-ed">
       <textarea id="run-note-text" rows="2" maxlength="${NOTE_MAX}" aria-label="Note for ${esc(s.name)}">${esc(storeNote(s.key))}</textarea>
       <div class="ed-actions"><button class="btn small" id="run-note-save">Save</button><button class="btn small" id="run-note-cancel">Cancel</button>
@@ -2198,12 +2323,13 @@ function stopsLine(label, stores, town) {
     return { name: s.name, town: town.name, at: where(s), pull: pullText(pullDate(route, town, s, date)), key: k, pin: spot ? [spot.lon, spot.lat] : null };
   }));
   const go = (s) => `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(where(s))}`;
-  const list = `<ul class="store-list">${stores.map((s) => `<li><a class="store-go" href="${go(s)}" target="_blank" rel="noopener">${esc(s.name)} <span aria-hidden="true">↗</span></a>${s.note ? `<div class="store-note">${esc(s.note)}</div>` : ""}</li>`).join("")}</ul>`;
+  const dn = (s) => dayNote(dateKey(date), `${town.id}|${s.known || s.name}`);
+  const list = `<ul class="store-list">${stores.map((s) => `<li><a class="store-go" href="${go(s)}" target="_blank" rel="noopener">${esc(s.name)} <span aria-hidden="true">↗</span></a>${s.note ? `<div class="store-note">${esc(s.note)}</div>` : ""}${dn(s) ? `<div class="store-daynote">📌 ${esc(dn(s).text)}</div>` : ""}</li>`).join("")}</ul>`;
   // one store: nothing to fold up
   if (stores.length === 1) return `<div class="line"><b>${esc(label)}</b>${list}</div>`;
   const key = `${$("route").value}|${day}|${label}`;
   return `<details class="line stops-fold" data-fold="${esc(key)}"${foldOpen[key] ?? showAllStops() ? " open" : ""}>
-    <summary><b>${esc(label)}</b> <span class="quiet">· ${stores.length} stops</span></summary>${list}</details>`;
+    <summary><b>${esc(label)}</b> <span class="quiet">· ${stores.length} stops</span>${stores.some(dn) ? " 📌" : ""}</summary>${list}</details>`;
 }
 
 // Store lists fold up per town. "Show every store" is remembered; opening one town isn't.
@@ -2300,7 +2426,7 @@ function renderFreshness() {
 
 // ---------- backup ----------
 // Everything the driver sets up on the phone, in one file he can keep and restore.
-const BACKUP_KEYS = ["edits", "once", "sheets", "myRoutes", "built-legs", "route", "home", "roadlog", "useLoc", "times", "runs", "wxrec", "notes", "showStops", "storeNotes", "autoStop", "holidays", "hours"];
+const BACKUP_KEYS = ["edits", "once", "sheets", "myRoutes", "built-legs", "route", "home", "roadlog", "useLoc", "times", "runs", "wxrec", "notes", "showStops", "storeNotes", "autoStop", "holidays", "hours", "dayNotes"];
 
 function setupBackup() {
   const msg = (t) => { $("backup-msg").textContent = t; };
@@ -2505,6 +2631,7 @@ async function start() {
     $("trip").innerHTML = `<p class="warn">The app's data couldn't be loaded (${esc(e.message)}).</p>`;
     return;
   }
+  tidyOld();
   await loadRoads();
   setupViewer();
   setupBackup();

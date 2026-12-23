@@ -4,61 +4,180 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
+<meta name="darkreader-lock">
 <title>Route Map</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <style>
-  :root { --bg: #121418; --panel: #1b1e24; --border: #2a2f38; --text: #e6e8eb; --quiet: #9aa3ad; }
+  :root { --bg: #121418; --panel: #1b1e24; --border: #2a2f38; --text: #e6e8eb; --quiet: #9aa3ad; --accent: #5b9cf5; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   #map { position: absolute; inset: 0; }
-  #info { position: absolute; z-index: 1000; left: 10px; right: 10px; bottom: 10px; max-width: 26rem;
-    background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
+  .panel { position: absolute; z-index: 1000; left: 10px; right: 10px; max-width: 26rem;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px;
     font-size: 15px; line-height: 1.4; }
-  #info .quiet { color: var(--quiet); font-size: 13px; }
+  #top { top: 10px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  #info { bottom: 10px; max-height: 40vh; overflow: auto; }
+  .quiet { color: var(--quiet); font-size: 13px; }
+  select, button { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border);
+    border-radius: 6px; padding: 4px 8px; }
+  button.on { border-color: var(--accent); background: #1d2b40; }
+  a { color: var(--accent); }
   .leaflet-container { background: var(--bg); }
   .dark-tiles { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.5); }
+  .num { background: #5b9cf5; color: #0d1117; border: 2px solid #0d1117; border-radius: 50%; width: 22px; height: 22px;
+    display: flex; align-items: center; justify-content: center; font: 700 12px system-ui, sans-serif; box-sizing: border-box; }
+  .num.many { background: #d9a441; }
+  .depot { font-size: 20px; line-height: 22px; text-align: center; }
+  ol { margin: 4px 0 0; padding-left: 22px; }
+  summary { cursor: pointer; color: var(--accent); margin-top: 4px; }
 </style>
 </head>
 <body>
 <div id="map"></div>
-<div id="info">Tap a road to see the leg. <span class="quiet">Dots are weather check points.</span></div>
+<div id="top" class="panel">
+  <select id="route" aria-label="Route"></select>
+  <span id="days"></span>
+  <a href="../" class="quiet" style="margin-left:auto">← App</a>
+</div>
+<div id="info" class="panel">Loading…</div>
 <script>
+// The day's stops in driving order, on the roads: depot, each store's pin, back to
+// the depot. Uses this phone's "Save for every …" change when there is one (the
+// app and this page share the phone's saved data), otherwise the official order.
+// Road lines come from data/drive-lines.json (tools/build_drive_lines.py); two stops
+// that have never been driven back to back show as a dashed straight line.
+// "All routes" shows the town-to-town roads with the weather check points.
 const map = L.map("map", { zoomControl: false }).setView([47.6, -100.6], 7);
 L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-  attribution: "© OpenStreetMap contributors", maxZoom: 14, className: "dark-tiles",
+  attribution: "© OpenStreetMap contributors", maxZoom: 19, className: "dark-tiles",
 }).addTo(map);
-
+const layer = L.layerGroup().addTo(map);
+let listOpen = innerWidth > 700;     // the stop list starts folded up on a phone
 const info = document.getElementById("info");
+const DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+const NAMES = { mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri", sat: "Sat", sun: "Sun" };
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const saved = (k) => { try { return JSON.parse(localStorage.getItem(k) || "{}"); } catch { return {}; } };
+const ll = (p) => `${p[0].toFixed(5)},${p[1].toFixed(5)}`;
 
-Promise.all(["legs", "towns", "routes"].map((n) => fetch(`../data/${n}.json`).then((r) => r.json())))
-  .then(([legs, towns, routes]) => {
-    // only legs the driver actually drives on a route (not the drive-home highways)
-    const used = new Set(), stops = new Set();
-    for (const r of routes.routes) for (const trip of Object.values(r.trips)) {
-      trip.forEach((t) => stops.add(t));
-      for (let i = 1; i < trip.length; i++) { used.add(`${trip[i - 1]}|${trip[i]}`); used.add(`${trip[i]}|${trip[i - 1]}`); }
+function decode(s) {
+  const pts = []; let i = 0, lat = 0, lon = 0;
+  while (i < s.length) {
+    for (let which = 0; which < 2; which++) {
+      let shift = 0, result = 0, b;
+      do { b = s.charCodeAt(i++) - 63; result |= (b & 31) << shift; shift += 5; } while (b >= 32);
+      const d = result & 1 ? ~(result >> 1) : result >> 1;
+      if (which === 0) lat += d; else lon += d;
     }
-    towns.towns = towns.towns.filter((t) => stops.has(t.id));
-    legs.legs = legs.legs.filter((l) => used.has(l.id));
-    const name = Object.fromEntries(towns.towns.map(t => [t.id, t.name]));
-    for (const t of towns.towns) {
-      L.circleMarker([t.lat, t.lon], { radius: t.hub ? 7 : 4, color: t.hub ? "#d9a441" : "#9aa3ad",
-        fillOpacity: 1, weight: 1 }).bindTooltip(t.name).addTo(map);
+    pts.push([lat / 1e5, lon / 1e5]);
+  }
+  return pts;
+}
+function miles(a, b) {
+  const r = Math.PI / 180, h = Math.sin((b[0] - a[0]) * r / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin((b[1] - a[1]) * r / 2) ** 2;
+  return 3958.8 * 2 * Math.asin(Math.sqrt(h));
+}
+const lineMiles = (pts) => pts.reduce((s, p, i) => (i ? s + miles(pts[i - 1], p) : 0), 0);
+
+Promise.all(["legs", "towns", "routes", "stores", "depots", "drive-lines"].map((n) =>
+  fetch(`../data/${n}.json`).then((r) => r.json()).catch(() => ({}))))
+  .then(([legs, townsJ, routesJ, storesJ, depotsJ, linesJ]) => {
+    const towns = Object.fromEntries(townsJ.towns.map((t) => [t.id, t]));
+    const stores = storesJ.stores || {}, lines = linesJ.lines || {};
+    const depots = Object.fromEntries((depotsJ.depots || []).map((d) => [d.hub, [d.lat, d.lon]]));
+    const routes = routesJ.routes;
+    const sel = document.getElementById("route"), daysBox = document.getElementById("days");
+    sel.innerHTML = `<option value="">All routes</option>` +
+      routes.map((r) => `<option value="${r.id}">${r.id} · ${esc(towns[r.hub]?.name || r.hub)}</option>`).join("");
+    const daysOf = (r) => DAYS.filter((d) => r.stores?.[d]?.length || r.trips?.[d]);
+
+    // the day's stops: [{ name, num, town, at: [lat, lon] }]
+    function stopsFor(r, d) {
+      const edit = saved("edits")[`${r.id}|${d}`];
+      let list, changed = false;
+      if (edit?.list) { list = edit.list; changed = true; }
+      else if (r.stores?.[d]?.length) list = r.stores[d].map(([t, n]) => ({ t, n }));
+      else list = (r.trips?.[d] || []).filter((t) => t !== r.hub).map((t) => ({ t, n: null }));
+      const out = list.map((e) => {
+        const s = e.n ? stores[`${e.t}|${e.k || e.n}`] : null, t = towns[e.t];
+        return { name: e.n || t?.name || e.t, num: s?.num, town: t?.name || e.t, at: s ? [s.lat, s.lon] : t ? [t.lat, t.lon] : null };
+      }).filter((x) => x.at);
+      return { stops: out, changed };
     }
-    for (const leg of legs.legs) {
-      const line = L.polyline(leg.line.map(([lon, lat]) => [lat, lon]),
-        { color: "#5b9cf5", weight: 4, opacity: .75 }).addTo(map);
-      line.on("click", () => {
-        info.innerHTML = `<b>${name[leg.from]} ↔ ${name[leg.to]}</b> · ${leg.miles} mi<br>` +
-          `${leg.roads.join(", ") || "local roads"}<br>` +
-          `<span class="quiet">${leg.points.length} check points: ` +
-          leg.points.map(p => `mi ${p.mi} (${p.office} ${p.x},${p.y})`).join(" · ") + "</span>";
-      });
-      for (const p of leg.points) {
-        L.circleMarker([p.lat, p.lon], { radius: 2.5, color: "#4caf7a", fillOpacity: 1, weight: 1 }).addTo(map);
+
+    function showDay(r, d) {
+      layer.clearLayers();
+      const { stops, changed } = stopsFor(r, d);
+      const depot = depots[r.hub] || [towns[r.hub].lat, towns[r.hub].lon];
+      const seq = [depot, ...stops.map((s) => s.at), depot];
+      let total = 0, guessed = 0;
+      for (let i = 1; i < seq.length; i++) {
+        const a = seq[i - 1], b = seq[i];
+        if (ll(a) === ll(b)) continue;
+        let pts = lines[`${ll(a)}>${ll(b)}`] ? decode(lines[`${ll(a)}>${ll(b)}`]) : null;
+        if (!pts && lines[`${ll(b)}>${ll(a)}`]) pts = decode(lines[`${ll(b)}>${ll(a)}`]).reverse();
+        if (pts) {
+          total += lineMiles(pts);
+          L.polyline(pts, { color: "#5b9cf5", weight: 5, opacity: .85 }).addTo(layer);
+        } else {
+          guessed++;
+          total += miles(a, b) * 1.25;
+          L.polyline([a, b], { color: "#d9a441", weight: 3, opacity: .9, dashArray: "6 8" }).addTo(layer);
+        }
       }
+      // one marker per spot; a spot visited twice lists both numbers
+      const spots = new Map();
+      stops.forEach((s, i) => { const k = ll(s.at); if (!spots.has(k)) spots.set(k, { at: s.at, items: [] }); spots.get(k).items.push({ ...s, n: i + 1 }); });
+      for (const p of spots.values()) {
+        const label = p.items.map((x) => x.n).join(",");
+        L.marker(p.at, { icon: L.divIcon({ className: "", html: `<div class="num${p.items.length > 1 ? " many" : ""}">${label}</div>`, iconSize: [22, 22] }) })
+          .bindTooltip(p.items.map((x) => `${x.n}. ${esc(x.name)}${x.num && !String(x.name).includes("#") ? ` #${x.num}` : ""}`).join("<br>")).addTo(layer);
+      }
+      L.marker(depot, { icon: L.divIcon({ className: "", html: `<div class="depot">🏭</div>`, iconSize: [22, 22] }) }).bindTooltip("Depot").addTo(layer);
+      map.fitBounds(L.latLngBounds(seq), { paddingTopLeft: [30, 90], paddingBottomRight: [30, 110], maxZoom: 15 });
+      info.innerHTML = `<b>Route ${r.id} · ${NAMES[d]}</b> · ${stops.length} stop${stops.length === 1 ? "" : "s"} · about ${Math.round(total)} mi
+        ${changed ? `<br><span class="quiet">Your saved order from the app.</span>` : ""}
+        ${guessed ? `<br><span class="quiet">Dashed: ${guessed} stretch${guessed > 1 ? "es" : ""} the roads haven't been worked out for yet (a changed order).</span>` : ""}
+        <details${listOpen ? " open" : ""}><summary>Stops in order</summary><ol>${stops.map((s) => `<li>${esc(s.name)}${s.num && !String(s.name).includes("#") ? ` <span class="quiet">#${s.num}</span>` : ""} <span class="quiet">· ${esc(s.town)}</span></li>`).join("")}</ol></details>`;
+      info.querySelector("details").ontoggle = (e) => { listOpen = e.target.open; };
     }
+
+    function showAll() {
+      layer.clearLayers();
+      const used = new Set(), stops = new Set();
+      for (const r of routes) for (const trip of Object.values(r.trips)) {
+        trip.forEach((t) => stops.add(t));
+        for (let i = 1; i < trip.length; i++) { used.add(`${trip[i - 1]}|${trip[i]}`); used.add(`${trip[i]}|${trip[i - 1]}`); }
+      }
+      for (const t of townsJ.towns.filter((t) => stops.has(t.id))) {
+        L.circleMarker([t.lat, t.lon], { radius: t.hub ? 7 : 4, color: t.hub ? "#d9a441" : "#9aa3ad", fillOpacity: 1, weight: 1 })
+          .bindTooltip(t.name).addTo(layer);
+      }
+      for (const leg of legs.legs.filter((l) => used.has(l.id))) {
+        const line = L.polyline(leg.line.map(([lon, lat]) => [lat, lon]), { color: "#5b9cf5", weight: 4, opacity: .75 }).addTo(layer);
+        line.on("click", () => {
+          info.innerHTML = `<b>${esc(towns[leg.from]?.name)} ↔ ${esc(towns[leg.to]?.name)}</b> · ${leg.miles} mi<br>` +
+            `${leg.roads.join(", ") || "local roads"}<br><span class="quiet">${leg.points.length} weather check points</span>`;
+        });
+        for (const p of leg.points) L.circleMarker([p.lat, p.lon], { radius: 2.5, color: "#4caf7a", fillOpacity: 1, weight: 1 }).addTo(layer);
+      }
+      map.setView([47.6, -100.6], 7);
+      info.innerHTML = `Pick a route to see each day's stops on the roads. <span class="quiet">Here: town-to-town roads; tap one for its miles. Dots are weather check points.</span>`;
+    }
+
+    function pick(id, d) {
+      sel.value = id || "";
+      const r = routes.find((x) => x.id === id);
+      if (!r) { daysBox.innerHTML = ""; showAll(); return; }
+      const days = daysOf(r);
+      if (!days.includes(d)) d = days.find((x) => DAYS.indexOf(x) >= new Date().getDay()) || days[0];
+      daysBox.innerHTML = days.map((x) => `<button data-d="${x}" class="${x === d ? "on" : ""}">${NAMES[x]}</button>`).join(" ");
+      for (const b of daysBox.querySelectorAll("button")) b.onclick = () => pick(id, b.dataset.d);
+      showDay(r, d);
+    }
+    sel.onchange = () => pick(sel.value, null);
+    pick(localStorage.getItem("route") || "", DAYS[new Date().getDay()]);
   });
 </script>
 </body>
