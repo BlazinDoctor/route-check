@@ -1325,7 +1325,7 @@ function renderTimesList() {
   for (const b of el.querySelectorAll("[data-tedit]")) b.onclick = () => {
     const [date, routeId] = b.dataset.tedit.split("|");
     if (!routes.some((r) => r.id === routeId)) return;
-    if ($("route").value !== routeId) { $("route").value = routeId; $("route").onchange(); }
+    if ($("route").value !== routeId) { $("route").value = routeId; editing = null; sheetEditing = null; store("route", routeId); renderDays(); }
     timeFormDate = date; timeOpen = true; $("time-slot").innerHTML = "";
     render(); showTab("roads");
     $("time-form")?.scrollIntoView({ block: "center" });
@@ -2571,13 +2571,14 @@ async function updateRunWeather() {
   try {
     const rec = loadObj("wxrec"), today = dateKey(new Date());
     const runs = ranDays().filter((r) => r.date <= today);
-    let changed = false;
+    let changed = false, fails = 0;
     for (const run of runs) {
       const k = `${run.date}|${run.route}`, e = rec[k];
       const same = e && (e.w || "5-21") === runHours(run).join("-");    // hours changed: look it up again
       if (same && e.final) continue;
       if (same && Date.now() - e.at < 6 * 3600000) continue;     // looked up in the last 6 hours
-      try { const got = await lookUpRunWeather(run); if (got) { rec[k] = got; changed = true; } } catch { break; }
+      // one failed lookup is skipped; two means we're probably offline, so stop until next time
+      try { const got = await lookUpRunWeather(run); if (got) { rec[k] = got; changed = true; } } catch { if (++fails >= 2) break; }
     }
     // a run that was deleted drops out of the records
     const live = new Set(runs.map((r) => `${r.date}|${r.route}`));
@@ -2703,7 +2704,14 @@ function resumeAfterUpdate() {
   const route = routes.find((x) => x.id === $("route").value);
   if (r.offDate || (r.day && daysOf(route).includes(r.day))) { day = r.day; offDate = r.offDate || null; renderDays(); render(); }
   if (r.tab && r.tab !== "roads") showTab(r.tab);
-  setTimeout(() => window.scrollTo(0, r.y || 0), 300);
+  // put the page back where it was, unless the driver already started scrolling or tapping
+  let moved = false;
+  const stop = () => { moved = true; };
+  for (const ev of ["touchstart", "wheel", "keydown"]) addEventListener(ev, stop, { once: true, passive: true });
+  setTimeout(() => {
+    for (const ev of ["touchstart", "wheel", "keydown"]) removeEventListener(ev, stop);
+    if (!moved) window.scrollTo(0, r.y || 0);
+  }, 300);
 }
 
 // Ask NWS again for every forecast on screen; the old ones stay up until the new ones land.
