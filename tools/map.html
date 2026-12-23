@@ -168,7 +168,7 @@ Promise.all(["legs", "towns", "routes", "stores", "depots", "drive-lines"].map((
 
     // Every route and day at once, store by store on the roads, one color per hub.
     // Tap a road to see which routes and days drive it, or a dot for the store.
-    const HUB_COLORS = ["#5b9cf5", "#4caf7a", "#d9a441", "#c77dd8", "#e06c6c", "#4cc3c7", "#f0a35e", "#9ccc65"];
+    const HUB_COLORS = ["#5b9cf5", "#4caf7a", "#d9a441", "#c77dd8", "#e06c6c", "#4cc3c7", "#f06292", "#9ccc65"];
     function showAllDetailed() {
       layer.clearLayers();
       const hubs = [...new Set(routes.map((r) => r.hub))];

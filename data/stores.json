@@ -146,7 +146,7 @@
     "beulah|Dollar General": {"num": "20882", "lat": 47.2725, "lon": -101.78338, "addr": "1002 Highway 49 N, Beulah, ND", "how": "pinned by hand", "fixed": true},
     "beulah|Bronson's": {"lat": 47.26306, "lon": -101.78103, "addr": "201 W Main St, Beulah, ND", "how": "pinned by hand", "fixed": true},
     "washburn|Krause's": {"lat": 47.29328, "lon": -101.02356, "addr": "105 Case St, Washburn, ND", "how": "pinned by hand", "fixed": true},
-    "washburn|Dollar General": {"lat": 47.29492, "lon": -101.02524, "addr": "1117 Border Ln, Washburn, ND", "how": "pinned by hand", "fixed": true},
+    "washburn|Dollar General": {"num": "31562", "lat": 47.29492, "lon": -101.02524, "addr": "1117 Border Ln, Washburn, ND", "how": "pinned by hand", "fixed": true},
     "underwood|Dollar General": {"num": "20785", "lat": 47.45793, "lon": -101.12696, "addr": "97 Old Hwy 83, Underwood, ND", "how": "pinned by hand", "fixed": true},
     "wilton|Dollar General": {"num": "23515", "lat": 47.16231, "lon": -100.79385, "addr": "708 Whitman Ave, Wilton, ND", "how": "pinned by hand", "fixed": true},
     "bismarck|Walmart (Skyline Blvd)": {"lat": 46.85805, "lon": -100.76731, "addr": "1400 Skyline Blvd, Bismarck, ND", "how": "pinned by hand", "fixed": true},
