@@ -49,3 +49,44 @@ export function skyNow(now, lat, lon) {
   const n = sunTimes(next, lat, lon);
   return { state: "night", light: n.light, rise: n.rise, color: NIGHT };
 }
+
+// ---------- moon phase ----------
+// Exact times of new and full moons (Meeus, "Astronomical Algorithms" ch. 49,
+// main terms only: good to a few minutes). k counts lunations from Jan 2000;
+// a whole k is a new moon, k + 0.5 the full moon after it. Returns ms.
+function lunarEvent(k) {
+  const T = k / 1236.85, d = (x) => (x % 360) * rad;
+  const E = 1 - 0.002516 * T - 0.0000074 * T * T;
+  const M = d(2.5534 + 29.1053567 * k - 0.0000014 * T * T);
+  const Mp = d(201.5643 + 385.81693528 * k + 0.0107582 * T * T + 0.00001238 * T ** 3);
+  const F = d(160.7108 + 390.67050284 * k - 0.0016118 * T * T - 0.00000227 * T ** 3);
+  const O = d(124.7746 - 1.56375588 * k + 0.0020672 * T * T);
+  const full = k % 1 !== 0, s = Math.sin;
+  let jde = 2451550.09766 + 29.530588861 * k + 0.00015437 * T * T - 0.00000015 * T ** 3;
+  jde += (full ? -0.40614 : -0.4072) * s(Mp) + (full ? 0.17302 : 0.17241) * E * s(M)
+    + (full ? 0.01614 : 0.01608) * s(2 * Mp) + (full ? 0.01043 : 0.01039) * s(2 * F)
+    + (full ? 0.00734 : 0.00739) * E * s(Mp - M) - (full ? 0.00515 : 0.00514) * E * s(Mp + M)
+    + (full ? 0.00209 : 0.00208) * E * E * s(2 * M) - 0.00111 * s(Mp - 2 * F) - 0.00057 * s(Mp + 2 * F)
+    + 0.00056 * E * s(2 * Mp + M) - 0.00042 * s(3 * Mp) + 0.00042 * E * s(M + 2 * F)
+    + 0.00038 * E * s(M - 2 * F) - 0.00024 * E * s(2 * Mp - M) - 0.00017 * s(O);
+  return (jde - 2440587.5) * 86400000 - 69000;   // TT to clock time (about 69 s)
+}
+
+// The moon for the phone's calendar day of `date`. 🌑 and 🌕 only on the one
+// day the exact new or full moon falls on; the days around it get the nearest
+// crescent or gibbous instead.
+export function moonIcon(date = new Date()) {
+  const ms = +date;
+  let k = Math.floor((ms - Date.UTC(2000, 0, 6, 18, 14)) / (29.530588861 * 86400000));
+  while (lunarEvent(k) > ms) k--;
+  while (lunarEvent(k + 1) <= ms) k++;
+  const start = new Date(date.getFullYear(), date.getMonth(), date.getDate()), end = new Date(start); end.setDate(end.getDate() + 1);
+  const on = (t) => t >= +start && t < +end;
+  if (on(lunarEvent(k)) || on(lunarEvent(k + 1))) return "🌑";
+  if (on(lunarEvent(k + 0.5))) return "🌕";
+  const frac = (ms - lunarEvent(k)) / (lunarEvent(k + 1) - lunarEvent(k));
+  const i = Math.round(frac * 8) % 8;
+  if (i === 0) return frac < 0.5 ? "🌒" : "🌘";
+  if (i === 4) return frac < 0.5 ? "🌔" : "🌖";
+  return ["", "🌒", "🌓", "🌔", "", "🌖", "🌗", "🌘"][i];
+}

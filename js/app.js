@@ -1,6 +1,6 @@
 import { reportsForLeg, reportsNearTown, roadBase, sensorsNear, camerasForLeg, camerasNearTown, camerasNearSpots, miles, bearing, LEVELS, worse } from "./roads.js?v=dev";
 import { gridHours, activeAlerts, weatherForLeg, windowFor, clock, currentHour, nowIcon, weekStorms } from "./weather.js?v=dev";
-import { sunTimes, skyNow } from "./sun.js?v=dev";
+import { sunTimes, skyNow, moonIcon } from "./sun.js?v=dev";
 import { parseSheet, stopsFromSheet, guessHub } from "./sheet.js?v=dev";
 import { buildLeg, savedBuiltLegs, nwsPoint } from "./legbuild.js?v=dev";
 import { renderFacts } from "./facts.js?v=dev";
@@ -555,6 +555,7 @@ function renderNow() {
     const sun = sunTimes(new Date(), pt.lat, pt.lon);
     const dark = Date.now() < sun.light || Date.now() >= sun.dark;
     const ic = nowIcon(h, dark, rules);
+    if (ic.icon === "🌙") ic.icon = moonIcon();
     const wind = Math.round(h.wind ?? 0), gust = Math.round(h.gust ?? 0);
     el.innerHTML = `<span class="now-icon" aria-hidden="true">${ic.icon}</span>
       <span><b>${Math.round(h.temp)}°F</b> · ${ic.words} · wind ${wind}${gust > wind + 5 ? `, gusts ${gust}` : ""} mph
@@ -576,7 +577,7 @@ function renderDark(hub) {
   const t = (ms) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   const at = store("useLoc") === "1" ? ` in ${hub.name}` : "";
   el.textContent = {
-    night: () => `🌙 Dark${at} until ${t(sky.light)} · sunrise ${t(sky.rise)}`,
+    night: () => `${moonIcon()} Dark${at} until ${t(sky.light)} · sunrise ${t(sky.rise)}`,
     dawn: () => `🌅 Getting light${at} · sunrise ${t(sky.rise)}`,
     day: () => `☀️ Light${at} until ${t(sky.dark)} · sunset ${t(sky.set)}`,
     dusk: () => `🌇 Getting dark${at} · fully dark ${t(sky.dark)}`,
