@@ -634,7 +634,7 @@ function renderLocalTime(route, trip) {
     seen.add(tz);
     text += ` · ${esc(towns[id].name)} is on ${ZONE_NAME[tz] || "another"} time: ${clockIn(tz)}`;
   }
-  $("local-time").innerHTML = `<span>${text}</span> <button class="linkish time-link" id="time-log">⏱ Log a run</button>
+  $("local-time").innerHTML = `<span>${text}</span> <button class="linkish time-link" id="time-log">${(() => { const p = pendingStart(route.id); return p ? `⏱ Add done time (started ${p.date === dateKey(new Date()) ? "" : `${DAY_NAMES[p.day]} `}${hour12(p.start)})` : "⏱ Log a run"; })()}</button>
     <button class="linkish time-link" id="hours-open">🕒 ${hoursText(route.id, day) || "Set my usual hours"}</button>
     <button class="linkish time-link" id="dnote-open">📌 Store note for a day</button>`;
   $("hours-open").onclick = () => { timeOpen = "hours"; render(); };
@@ -1060,16 +1060,24 @@ function lastDateFor(d) {
   return y;
 }
 
+// "timeStarts": { "2026-12-24|3164": { date, route, day, start } } — a start time saved on its own
+// so it doesn't have to be remembered; it waits there until the done time is added, and is
+// dropped a week after its date if it never is.
+function pendingStart(routeId) {
+  return Object.values(loadObj("timeStarts")).filter((e) => e.route === routeId)
+    .sort((a, b) => (a.date < b.date ? 1 : -1))[0] || null;
+}
+
 let timeFormDate = null;   // a date picked with Edit in the Road log's list of times
 function timeForm(route) {
-  const d0 = timeFormDate || offDate || dateKey(lastDateFor(day));
+  const d0 = timeFormDate || offDate || pendingStart(route.id)?.date || dateKey(lastDateFor(day));
   const k = `${d0}|${route.id}`;
-  const e = loadObj("times")[k], r = loadObj("runs")[k];
+  const e = loadObj("times")[k] || loadObj("timeStarts")[k], r = loadObj("runs")[k];
   const opts = WORK_DAYS.map((d) => `<option value="${d}"${d === (r?.as || day) ? " selected" : ""}>${FULL_DAY[d]}</option>`).join("");
   return `<div class="time-form" id="time-form" data-k="${esc(route.id)}">
     <b>Log a run of route ${esc(route.id)}</b>
     <p class="quiet">The date counts as a day you ran it (for weather records). Past days and days coming up both work.
-      Times are optional, from leaving the depot to back at the depot.</p>
+      Times are optional, from leaving the depot to back at the depot. You can save just the start and add the done time later.</p>
     <div class="time-row">
       <label>Date <input type="date" id="t-date" value="${d0}"></label>
       <label id="t-as-wrap">Stops like <select id="t-as">${opts}</select></label>
@@ -1083,7 +1091,7 @@ function timeForm(route) {
       <button class="btn" id="t-cancel">Cancel</button>
       <button class="linkish danger" id="t-del"${e || r ? "" : " hidden"}>Delete this day</button>
     </div>
-    <p class="quiet" id="t-msg"></p></div>`;
+    <p class="quiet" id="t-msg">${e && !e.end ? `Started at ${hour12(e.start)}. Add the done time when you're back.` : ""}</p></div>`;
 }
 
 let timeOpen = false;     // true: the log-a-run form; "hours": the usual-hours form; "dnote": a store note for one day
@@ -1196,6 +1204,10 @@ function tidyOld() {
   let a = false, b = false;
   for (const k of Object.keys(notes)) if (k.slice(0, 10) < cutoff) { delete notes[k]; a = true; }
   for (const [k, e] of Object.entries(once)) if (e?.date && e.date < cutoff) { delete once[k]; b = true; }
+  const starts = loadObj("timeStarts");
+  let c = false;
+  for (const [k, e] of Object.entries(starts)) if (!e?.date || e.date < cutoff) { delete starts[k]; c = true; }
+  if (c) saveObj("timeStarts", starts);
   if (a) saveObj("dayNotes", notes);
   if (b) saveObj("once", once);
 }
@@ -1270,11 +1282,12 @@ function hookTimeForm(route) {
   // another date: show what's saved for it, so a wrong time can be fixed
   const loadDate = () => {
     const v = $("t-date").value, k = `${v}|${route.id}`;
-    const e = loadObj("times")[k], r = loadObj("runs")[k];
+    const e = loadObj("times")[k] || loadObj("timeStarts")[k], r = loadObj("runs")[k];
     $("t-start").value = e?.start || ""; $("t-end").value = e?.end || "";
     if (r?.as || e?.day) $("t-as").value = r?.as || e.day;
     $("t-del").hidden = !(e || r);
-    $("t-msg").textContent = e ? "Saved times for this day are filled in. Change them and save." : "";
+    $("t-msg").textContent = !e ? "" : e.end ? "Saved times for this day are filled in. Change them and save."
+      : `Started at ${hour12(e.start)}. Add the done time when you're back.`;
   };
   $("t-date").onchange = () => { loadDate(); showAs(); }; showAs();
   if (timeFormDate) loadDate();
@@ -1286,15 +1299,19 @@ function hookTimeForm(route) {
     const wd = DAYS[new Date(`${date}T12:00:00`).getDay()];
     const as = WORK_DAYS.includes(wd) ? wd : $("t-as").value;
     const k = `${date}|${route.id}`;
-    const times = loadObj("times");
-    if (start || end) {
-      if (!start || !end) { $("t-msg").textContent = "Fill in both times, or leave both blank."; return; }
+    const times = loadObj("times"), starts = loadObj("timeStarts");
+    delete starts[k];
+    if (start && !end) {                 // just the start for now: kept until the done time is added
+      delete times[k];
+      starts[k] = { date, route: route.id, day: as, start };
+    } else if (start || end) {
+      if (!start) { $("t-msg").textContent = "Fill in the start time too."; return; }
       const [sh, sm] = start.split(":").map(Number), [eh, em] = end.split(":").map(Number);
       const mins = eh * 60 + em - (sh * 60 + sm);
       if (mins <= 0) { $("t-msg").textContent = "The done time has to be after the start time."; return; }
       times[k] = { date, route: route.id, day: as, start, end, mins };
     } else delete times[k];
-    saveObj("times", times);
+    saveObj("times", times); saveObj("timeStarts", starts);
     const runs = loadObj("runs");
     runs[k] = { date, route: route.id, as };
     saveObj("runs", runs);
@@ -1306,6 +1323,7 @@ function hookTimeForm(route) {
   $("t-del").onclick = () => {
     const k = `${$("t-date").value}|${route.id}`;
     const times = loadObj("times"); delete times[k]; saveObj("times", times);
+    const starts = loadObj("timeStarts"); delete starts[k]; saveObj("timeStarts", starts);
     const runs = loadObj("runs"); delete runs[k]; saveObj("runs", runs);
     if (offDate === $("t-date").value) offDate = null;
     renderTimesList(); renderDays(); close();
@@ -2427,7 +2445,7 @@ function renderFreshness() {
 
 // ---------- backup ----------
 // Everything the driver sets up on the phone, in one file he can keep and restore.
-const BACKUP_KEYS = ["edits", "once", "sheets", "myRoutes", "built-legs", "route", "home", "roadlog", "useLoc", "times", "runs", "wxrec", "notes", "showStops", "storeNotes", "autoStop", "holidays", "hours", "dayNotes"];
+const BACKUP_KEYS = ["edits", "once", "sheets", "myRoutes", "built-legs", "route", "home", "roadlog", "useLoc", "times", "runs", "wxrec", "notes", "showStops", "storeNotes", "autoStop", "holidays", "hours", "dayNotes", "timeStarts"];
 
 function setupBackup() {
   const msg = (t) => { $("backup-msg").textContent = t; };
