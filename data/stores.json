@@ -232,6 +232,16 @@
     "crookston|Circle K": {"lat": 47.77734, "lon": -96.60634, "how": "pinned by hand", "fixed": true},
     "east-grand-forks|Circle K": {"lat": 47.9352, "lon": -97.01947, "how": "pinned by hand", "fixed": true},
     "east-grand-forks|Dollar General": {"num": "23823", "lat": 47.93869, "lon": -97.01843, "how": "pinned by hand", "fixed": true},
-    "grand-forks|Miller Holmes": {"lat": 47.92662, "lon": -97.03842, "how": "pinned by hand", "fixed": true}
+    "grand-forks|Miller Holmes": {"lat": 47.92662, "lon": -97.03842, "how": "pinned by hand", "fixed": true},
+    "fargo|Sam's Club": {"lat": 46.86203, "lon": -96.86798, "addr": "4831 13th Ave S, Fargo, ND 58103", "how": "address lookup", "fixed": true},
+    "fargo|Culver's": {"lat": 46.86198, "lon": -96.86336, "addr": "4615 13th Ave S, Fargo, ND 58103", "how": "address lookup", "fixed": true},
+    "fargo|Circle K (by Space Aliens)": {"lat": 46.8509, "lon": -96.86183, "addr": "1902 45th St S, Fargo, ND 58103", "how": "address lookup", "fixed": true},
+    "west-fargo|Hornbacher's": {"lat": 46.85135, "lon": -96.90603, "addr": "2050 Sheyenne St, West Fargo, ND 58078", "how": "address lookup", "fixed": true},
+    "west-fargo|Family Dollar": {"num": "05568", "lat": 46.87694, "lon": -96.89872, "addr": "144 Main Ave E, West Fargo, ND 58078", "how": "address lookup", "fixed": true},
+    "west-fargo|Dollar General": {"num": "19914", "lat": 46.83345, "lon": -96.9065, "addr": "425 32nd Ave W, West Fargo, ND 58078", "how": "address lookup", "fixed": true},
+    "west-fargo|Family Fare": {"lat": 46.86222, "lon": -96.88125, "addr": "1100 13th Ave E, West Fargo, ND 58078", "how": "address lookup", "fixed": true},
+    "west-fargo|Circle K (by Family Fare)": {"lat": 46.8622, "lon": -96.88016, "addr": "1210 13th Ave E, West Fargo, ND 58078", "how": "address lookup", "fixed": true},
+    "west-fargo|Circle K (by Hornbacher's)": {"lat": 46.85156, "lon": -96.90583, "addr": "2020 Sheyenne St, West Fargo, ND 58078", "how": "address lookup", "fixed": true},
+    "casselton|Dollar General": {"num": "22024", "lat": 46.87757, "lon": -97.21334, "addr": "780 Industrial Blvd, Casselton, ND 58012", "how": "address lookup", "fixed": true}
   }
 }

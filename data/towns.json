@@ -86,6 +86,8 @@
     {"id": "pembina", "name": "Pembina", "state": "ND", "lat": 48.9671, "lon": -97.2469, "hub": false},
     {"id": "east-grand-forks", "name": "East Grand Forks", "state": "MN", "lat": 47.9317, "lon": -97.01758, "hub": false},
     {"id": "crookston", "name": "Crookston", "state": "MN", "lat": 47.774, "lon": -96.60812, "hub": false},
+    {"id": "west-fargo", "name": "West Fargo", "state": "ND", "lat": 46.8564, "lon": -96.9048, "hub": false},
+    {"id": "casselton", "name": "Casselton", "state": "ND", "lat": 46.8964, "lon": -97.2126, "hub": false},
     {"id": "hallock", "name": "Hallock", "state": "MN", "lat": 48.77443, "lon": -96.94645, "hub": false}
   ]
 }

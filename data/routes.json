@@ -750,6 +750,49 @@
           ["east-grand-forks", "Dollar General"]
         ]
       }
+    },
+    {
+      "id": "1646", "hub": "fargo",
+      "trips": {
+        "mon": ["fargo", "west-fargo", "casselton", "west-fargo", "fargo"],
+        "tue": ["fargo", "west-fargo", "fargo"],
+        "thu": ["fargo", "west-fargo", "casselton", "west-fargo", "fargo"],
+        "fri": ["fargo", "west-fargo", "fargo"]
+      },
+      "stores": {
+        "mon": [
+          ["fargo", "Sam's Club"],
+          ["fargo", "Culver's"],
+          ["west-fargo", "Hornbacher's"],
+          ["casselton", "Dollar General"],
+          ["west-fargo", "Dollar General"]
+        ],
+        "tue": [
+          ["fargo", "Circle K (by Space Aliens)"],
+          ["fargo", "Sam's Club"],
+          ["fargo", "Culver's"],
+          ["west-fargo", "Family Fare"],
+          ["west-fargo", "Hornbacher's"],
+          ["west-fargo", "Dollar General"],
+          ["west-fargo", "Circle K (by Hornbacher's)"]
+        ],
+        "thu": [
+          ["fargo", "Sam's Club"],
+          ["fargo", "Culver's"],
+          ["west-fargo", "Hornbacher's"],
+          ["west-fargo", "Family Dollar"],
+          ["casselton", "Dollar General"],
+          ["west-fargo", "Dollar General"]
+        ],
+        "fri": [
+          ["fargo", "Sam's Club"],
+          ["fargo", "Culver's"],
+          ["west-fargo", "Circle K (by Family Fare)"],
+          ["west-fargo", "Family Fare"],
+          ["west-fargo", "Hornbacher's"],
+          ["west-fargo", "Dollar General"]
+        ]
+      }
     }
   ],
   "extra_legs": [
